@@ -1089,8 +1089,8 @@
         <div class="section-label" data-i18n="secTime">日夜與赤富士光影</div>
         <div class="btn-group-5" style="margin-bottom: 7px;">
           <button class="btn" data-time="dawn" data-i18n="timeDawn">🌄 黎明</button>
-          <button class="btn active" data-time="morning">🌤️ 上午</button>
-            <button class="btn" data-time="afternoon">☀️ 下午</button>
+          <button class="btn active" data-time="morning" data-i18n="timeMorning">🌤️ 上午</button>
+            <button class="btn" data-time="afternoon" data-i18n="timeAfternoon">☀️ 下午</button>
           <button class="btn" data-time="sunset" data-i18n="timeSunset">🌅 赤富士</button>
           <button class="btn" data-time="night" data-i18n="timeNight">🌙 夜景</button>
           <button class="btn" data-time="midnight" data-i18n="timeMidnight">🌌 深夜</button>
@@ -1111,9 +1111,10 @@
           <button class="btn" data-weather="storm" data-i18n="wxStorm">⛈️ 大雷雨</button>
           <button class="btn" data-weather="tornado" data-i18n="wxTornado">🌪️ 龍捲風</button>
           <button class="btn" data-weather="hail" data-i18n="wxHail">🧊 冰雹</button>
-            <button class="btn" data-weather="tsunami">🌊 海嘯巨浪</button>
-            <button class="btn" data-weather="eclipse">🌑 日全食</button>
-            <button class="btn" data-weather="wind">💨 強風</button>
+            <button class="btn" data-weather="tsunami" data-i18n="wxTsunami">🌊 海嘯巨浪</button>
+            <button class="btn" data-weather="eclipse" data-i18n="wxEclipse">🌑 日全食</button>
+            <button class="btn" data-weather="wind" data-i18n="wxWind">💨 強風</button>
+            <button class="btn" data-weather="blizzard" data-i18n="wxBlizzard">❄️ 暴雪</button>
         </div>
       </div>
     </div>
@@ -1137,7 +1138,7 @@
           <button class="btn shinkansen-btn" id="btn-coaster-cam" data-i18n="btnCoaster">🎢 富士急樂園過山車體驗</button>
           <button class="btn shinkansen-btn" id="btn-yama-cw-cam" data-i18n="btnYamaCW">🚆 JR山手線駕駛 順時針運行</button>
           <button class="btn shinkansen-btn" id="btn-yama-ccw-cam" data-i18n="btnYamaCCW">🚆 JR山手線駕駛 逆時針運行</button>
-          <button class="btn shinkansen-btn" id="btn-bay-loop-cam">🚗 東京灣高速公路繞圈</button>
+          <button class="btn shinkansen-btn" id="btn-bay-loop-cam" data-i18n="btnBayLoop">🚗 東京灣高速公路繞圈</button>
         </div>
       </div>
 
@@ -3458,7 +3459,7 @@
     // =========================================================================
     // 9. 2.0 ANIMATED NORMAL-MAP OCEAN, RESIN LAKES, SHIP WAKES & RICH SEABED
     // =========================================================================
-    const windUniforms = { uTime: { value: 0 }, uWind: { value: 0 } };
+    const windUniforms = { uTime: { value: 0 }, uWind: { value: 0 }, uTornadoPos: { value: new THREE.Vector2(0, 0) }, uTornadoActive: { value: 0 } };
     const waterMat = new THREE.MeshPhysicalMaterial({
       color: '#bfeaff',
       map: waterCausticTex,
@@ -8615,6 +8616,7 @@
       specs.forEach(([items, geo, mat, hasColor]) => {
         if (!items.length) return;
         const inst = new THREE.InstancedMesh(geo, mat, items.length);
+        inst.userData.isResRoofBatch = true;
         inst.castShadow = hasColor; inst.receiveShadow = true;
         items.forEach((it, idx) => {
           it.mat.elements[13] -= 0.72; // Anchor to fillerHousesGroup.position.y = 0.72 for seamless 0.3x compression!
@@ -10722,10 +10724,18 @@
     // C1.5 ZOZO Marine Stadium (千葉海洋球場 — Open-Air Circular Waterfront Baseball Stadium beside Makuhari New City!)
     const zozoGroup = new THREE.Group();
     const zX = 142.5, zZ = -18.2;
-    zozoGroup.position.set(zX, Math.max(WATER_Y + 0.08, getTerrainHeight(zX, zZ)), zZ);
+    const zBaseY = Math.max(
+      WATER_Y + 0.16,
+      getTerrainHeight(zX, zZ),
+      getTerrainHeight(zX, zZ - 2.6),
+      getTerrainHeight(zX - 2.2, zZ - 1.8),
+      getTerrainHeight(zX + 2.2, zZ - 1.8)
+    ) + 0.14;
+    zozoGroup.position.set(zX, zBaseY, zZ);
+    zozoGroup.rotation.y = Math.PI; // Home plate & infield stands on inland (-Z) side, outfield & scoreboard toward ocean (+Z)!
     secondaryLandmarks.push({ obj: zozoGroup, baseScale: 1.0, dioramaScale: 1.55 });
-    const zApron = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.24, 0.36, 28), new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.86 }));
-    zApron.position.y = -0.10; zozoGroup.add(zApron);
+    const zApron = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.28, 1.85, 28), new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.86 }));
+    zApron.position.y = -0.84; zozoGroup.add(zApron);
     const zWallMat = new THREE.MeshStandardMaterial({ color: '#7c93ab', roughness: 0.58, metalness: 0.15, side: THREE.DoubleSide });
     const zOuterWall = new THREE.Mesh(new THREE.CylinderGeometry(1.90, 1.96, 0.86, 28, 1, true), zWallMat);
     zOuterWall.position.y = 0.50; zOuterWall.castShadow = true; zozoGroup.add(zOuterWall);
@@ -10764,6 +10774,113 @@
     const zFloodRing = new THREE.Mesh(new THREE.TorusGeometry(1.62, 0.045, 6, 28), zLightMat);
     zFloodRing.rotation.x = Math.PI / 2; zFloodRing.position.y = 0.92; zozoGroup.add(zFloodRing);
     bayEastGroup.add(zozoGroup);
+
+    // C1.6 Keiyo Reclaimed Oil & LNG Tank Farm (木更津・君津填海儲油槽／球形儲氣槽工業區)
+    (function buildKeiyoReclaimedTankFarm() {
+      const farmGroup = new THREE.Group();
+      const fx = 135.5, fz = 25.5;
+      farmGroup.position.set(fx, WATER_Y, fz);
+
+      // 1) Reclaimed Land Platform with Concrete Seawall & Industrial Grid Roads
+      const seawallMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.88 });
+      const groundMat = new THREE.MeshStandardMaterial({ color: '#8b8d82', roughness: 0.92 });
+      const roadMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.90 });
+      const baseW = 16.5, baseD = 18.0;
+      const seawall = new THREE.Mesh(new THREE.BoxGeometry(baseW + 0.5, 1.55, baseD + 0.5), seawallMat);
+      seawall.position.y = -0.52;
+      seawall.receiveShadow = true;
+      farmGroup.add(seawall);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(baseW, 0.14, baseD), groundMat);
+      deck.position.y = 0.28;
+      deck.receiveShadow = true;
+      farmGroup.add(deck);
+
+      // Grid service roads dividing the tank blocks
+      for (const rx of [-3.6, 2.2]) {
+        const rd = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.04, baseD - 0.4), roadMat);
+        rd.position.set(rx, 0.36, 0);
+        farmGroup.add(rd);
+      }
+      for (const rz of [-4.2, 1.6, 5.4]) {
+        const rd = new THREE.Mesh(new THREE.BoxGeometry(baseW - 0.4, 0.04, 0.65), roadMat);
+        rd.position.set(0, 0.36, rz);
+        farmGroup.add(rd);
+      }
+
+      // 2) Two Offshore Oil Tanker Loading Jetties on the West (Bay) Edge
+      const pierMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.82 });
+      for (const pz of [-4.8, 1.2]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 0.42), pierMat);
+        pier.position.set(-baseW * 0.5 - 1.3, 0.26, pz);
+        farmGroup.add(pier);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 2.4), pierMat);
+        head.position.set(-baseW * 0.5 - 2.6, 0.26, pz);
+        farmGroup.add(head);
+      }
+
+      // 3) Cylindrical Oil Storage Tanks (白／銀灰大型圓柱儲油槽群)
+      const tankWhiteMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.38, metalness: 0.22 });
+      const tankSilverMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.42, metalness: 0.30 });
+      const tankRimMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.55, metalness: 0.35 });
+      const tankRustMat = new THREE.MeshStandardMaterial({ color: '#7c5342', roughness: 0.68, metalness: 0.25 });
+      const tankCols = [-6.4, -4.9, -2.0, -0.4, 1.1, 3.6, 5.2, 6.8];
+      const tankRows = [-7.0, -5.4, -2.6, -0.9, 0.6, 3.1];
+      tankRows.forEach((tz, rIdx) => {
+        tankCols.forEach((tx, cIdx) => {
+          // Leave small gap for pipe rack & variety
+          if (rIdx === 5 && cIdx > 4) return;
+          const isLarge = rIdx >= 2 && rIdx <= 4;
+          const rad = isLarge ? (0.62 + ((rIdx + cIdx) % 3) * 0.06) : (0.48 + ((rIdx * 2 + cIdx) % 3) * 0.05);
+          const ht = isLarge ? (0.68 + ((cIdx % 2) * 0.12)) : 0.78;
+          const bodyMat = ((rIdx === 3 && (cIdx === 1 || cIdx === 3)) ? tankRustMat : ((rIdx + cIdx) % 2 === 0 ? tankWhiteMat : tankSilverMat));
+          const tank = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, ht, 16), bodyMat);
+          tank.position.set(tx, 0.35 + ht * 0.5, tz);
+          tank.castShadow = true; tank.receiveShadow = true;
+          farmGroup.add(tank);
+          // Subtle floating-roof top rim
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.90, rad * 0.90, 0.06, 14), tankRimMat);
+          cap.position.set(tx, 0.35 + ht + 0.02, tz);
+          farmGroup.add(cap);
+        });
+      });
+
+      // 4) Spherical LNG / LPG Gas Storage Tanks (球形儲氣槽 — 參考圖南側淡青白色球體!)
+      const sphereMat = new THREE.MeshStandardMaterial({ color: '#e2f5ec', roughness: 0.30, metalness: 0.22 });
+      const legMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.65, metalness: 0.45 });
+      const sphereCoords = [
+        [-6.2, 7.1], [-4.5, 7.1], [-2.0, 7.1], [-0.2, 7.1], [3.6, 6.8], [5.4, 6.8]
+      ];
+      sphereCoords.forEach(([sx, sz]) => {
+        const sr = 0.66;
+        const sph = new THREE.Mesh(new THREE.SphereGeometry(sr, 16, 12), sphereMat);
+        sph.position.set(sx, 0.35 + sr + 0.28, sz);
+        sph.castShadow = true; sph.receiveShadow = true;
+        farmGroup.add(sph);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(sr * 0.72, sr * 0.82, 0.42, 8), legMat);
+        base.position.set(sx, 0.35 + 0.21, sz);
+        farmGroup.add(base);
+      });
+
+      // 5) Refinery Red/White Flare Stacks & Overhead Pipe Racks
+      const stackWhite = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 });
+      const stackRed = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 });
+      const beaconMat = new THREE.MeshBasicMaterial({ color: '#ff3b30' });
+      for (const [cx, cz, ch] of [[6.6, 3.8, 3.6], [7.2, 6.2, 4.2], [-6.8, -7.4, 3.2]]) {
+        for (let seg = 0; seg < 4; seg++) {
+          const segH = ch / 4;
+          const st = new THREE.Mesh(new THREE.CylinderGeometry(0.11 - seg * 0.015, 0.13 - seg * 0.015, segH, 8), seg % 2 === 0 ? stackWhite : stackRed);
+          st.position.set(cx, 0.35 + seg * segH + segH * 0.5, cz);
+          st.castShadow = true;
+          farmGroup.add(st);
+        }
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 8), beaconMat);
+        tip.position.set(cx, 0.35 + ch + 0.06, cz);
+        farmGroup.add(tip);
+      }
+
+      root.add(farmGroup);
+    })();
 
     // C2. Mitsui Outlet Park Kisarazu (三井 OUTLET 木更津 — East of Aqua-Line Bridge at 77.5, y, 4.5!)
     const kisarazuGroup = new THREE.Group();
@@ -12613,7 +12730,111 @@
       return sp;
     });
 
-    // Inject GPU Wind-Sway vertex shader into ALL tree & foliage materials (zero CPU overhead!)
+    // Global Blizzard Snow Blanket uniform (drives Zao Snow Monsters on trees + thick snow on Mt. Fuji, terrain, buildings & landmarks!)
+    const blizzardUniforms = { uBlizzard: { value: 0 } };
+    let blizzardMaterialsPatched = false;
+    function ensureBlizzardSnowMaterials() {
+      if (blizzardMaterialsPatched) return;
+      blizzardMaterialsPatched = true;
+      const skipMats = new Set([waterMat, waterSideMat, sumidaWaterMat, eclipseSunMat, eclipseMoonMat]);
+      const patched = new Set();
+      root.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m || patched.has(m) || skipMats.has(m) || m.userData.windPatched || m.userData.blizPatched) continue;
+          if (m.transparent && m.opacity < 0.82) continue;
+          if (!m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.isMeshLambertMaterial) continue;
+          patched.add(m);
+          m.userData.blizPatched = true;
+          const isTerrain = (m === terrainMat);
+          const prevCompile = m.onBeforeCompile;
+          m.onBeforeCompile = (shader, renderer) => {
+            if (prevCompile) prevCompile(shader, renderer);
+            shader.uniforms.uBlizzard = blizzardUniforms.uBlizzard;
+            shader.vertexShader = 'uniform float uBlizzard;\nvarying float vBlizNY;\n' +
+              shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                #ifdef USE_INSTANCING
+                  vec3 bWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+                #else
+                  vec3 bWN = normalize(mat3(modelMatrix) * objectNormal);
+                #endif
+                vBlizNY = bWN.y;
+                if (uBlizzard > 0.001) {
+                  transformed.y += max(0.0, objectNormal.y) * ${isTerrain ? '0.08' : '0.16'} * uBlizzard;
+                }`
+              );
+            shader.fragmentShader = 'uniform float uBlizzard;\nvarying float vBlizNY;\n' +
+              shader.fragmentShader.replace(
+                '#include <color_fragment>',
+                `#include <color_fragment>
+                if (uBlizzard > 0.001) {
+                  float snowMask = smoothstep(${isTerrain ? '0.08, 0.42' : '0.36, 0.68'}, vBlizNY) * uBlizzard;
+                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), snowMask * ${isTerrain ? '0.96' : '0.94'});
+                }`
+              );
+          };
+          m.needsUpdate = true;
+        }
+      });
+    }
+
+    // Dense Swirling Blizzard Snowflakes (2,600 GPU Vertex-Shader-driven wind-blown snow particles — ZERO CPU per-frame cost!)
+    const BLIZZARD_COUNT = 2600;
+    const blizPos = new Float32Array(BLIZZARD_COUNT * 3);
+    const blizParams = new Float32Array(BLIZZARD_COUNT * 3); // spd, drift, phase
+    for (let i = 0; i < BLIZZARD_COUNT; i++) {
+      blizPos[i * 3] = randRange(X_MIN - 6, X_MAX + 6);
+      blizPos[i * 3 + 1] = randRange(0.5, 34.0);
+      blizPos[i * 3 + 2] = randRange(-48, 48);
+      blizParams[i * 3] = randRange(4.8, 9.2);
+      blizParams[i * 3 + 1] = randRange(7.5, 13.5);
+      blizParams[i * 3 + 2] = randRange(0, 6.28);
+    }
+    const blizGeo = new THREE.BufferGeometry();
+    blizGeo.setAttribute('position', new THREE.BufferAttribute(blizPos, 3));
+    blizGeo.setAttribute('aParams', new THREE.BufferAttribute(blizParams, 3));
+    const blizzardShaderMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uWaterY: { value: WATER_Y },
+        uXMin: { value: X_MIN - 8 },
+        uXSpan: { value: W + 16 },
+        uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) }
+      },
+      vertexShader: `
+        attribute vec3 aParams;
+        uniform float uTime, uWaterY, uXMin, uXSpan, uDpr;
+        void main() {
+          vec3 p = position;
+          float hSpan = 34.0;
+          p.y = uWaterY + mod(p.y - uWaterY - uTime * aParams.x, hSpan);
+          p.x = uXMin + mod(p.x - uXMin - uTime * aParams.y + sin(uTime * 2.2 + aParams.z) * 1.4, uXSpan);
+          p.z += cos(uTime * 1.8 + aParams.z) * 1.2;
+          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+          gl_PointSize = clamp((135.0 * uDpr) / max(8.0, -mvPos.z), 1.8, 6.5);
+        }
+      `,
+      fragmentShader: `
+        void main() {
+          vec2 c = gl_PointCoord - vec2(0.5);
+          float d = dot(c, c);
+          if (d > 0.25) discard;
+          gl_FragColor = vec4(1.0, 1.0, 1.0, (1.0 - d * 4.0) * 0.92);
+        }
+      `,
+      transparent: true,
+      depthWrite: false
+    });
+    const blizzardPoints = new THREE.Points(blizGeo, blizzardShaderMat);
+    blizzardPoints.visible = false;
+    blizzardPoints.frustumCulled = false;
+    root.add(blizzardPoints);
+
+    // Inject GPU Wind-Sway + Zao Snow Monster (藏王樹冰／雪怪) shader into ALL tree & foliage materials!
     foliageMaterials.forEach((fm) => {
       if (!fm || !fm.mat || fm.mat.userData.windPatched) return;
       fm.mat.userData.windPatched = true;
@@ -12622,21 +12843,53 @@
         if (prevCompile) prevCompile(shader, renderer);
         shader.uniforms.uWindTime = windUniforms.uTime;
         shader.uniforms.uWindAmp = windUniforms.uWind;
-        shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\n' +
+        shader.uniforms.uTornadoPos = windUniforms.uTornadoPos;
+        shader.uniforms.uTornadoActive = windUniforms.uTornadoActive;
+        shader.uniforms.uBlizzard = blizzardUniforms.uBlizzard;
+        shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform vec2 uTornadoPos;\nuniform float uTornadoActive;\nuniform float uBlizzard;\n' +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
-            if (uWindAmp > 0.001) {
+            if (uBlizzard > 0.001) {
+              // Zao Snow Monster (藏王樹冰): puff & crust crown outward into sculpted icy-snow monoliths!
+              float lump = 0.78 + 0.28 * sin(transformed.y * 8.5 + transformed.x * 6.0);
+              transformed += normalize(objectNormal) * (0.24 * lump * uBlizzard);
+              transformed.y += max(0.0, objectNormal.y) * 0.14 * uBlizzard;
+            }
+            if (uWindAmp > 0.001 || uTornadoActive > 0.001) {
               #ifdef USE_INSTANCING
                 vec3 wTreePos = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
               #else
                 vec3 wTreePos = vec3(modelMatrix[3][0], modelMatrix[3][1], modelMatrix[3][2]);
               #endif
               float swayH = max(0.0, transformed.y + 0.35);
-              float gust = sin(uWindTime * 4.5 + wTreePos.x * 0.22 + wTreePos.z * 0.16) * 0.65
-                         + sin(uWindTime * 8.4 + wTreePos.x * 0.52 - wTreePos.z * 0.40) * 0.35;
-              transformed.x += uWindAmp * swayH * (0.26 + gust * 0.38);
-              transformed.z += uWindAmp * swayH * gust * 0.20;
+              if (uWindAmp > 0.001) {
+                float gust = sin(uWindTime * 4.5 + wTreePos.x * 0.22 + wTreePos.z * 0.16) * 0.65
+                           + sin(uWindTime * 8.4 + wTreePos.x * 0.52 - wTreePos.z * 0.40) * 0.35;
+                transformed.x += uWindAmp * swayH * (0.26 + gust * 0.38);
+                transformed.z += uWindAmp * swayH * gust * 0.20;
+              }
+              if (uTornadoActive > 0.001) {
+                vec2 toTorn = wTreePos.xz - uTornadoPos;
+                float dTorn = length(toTorn);
+                float tForce = smoothstep(19.0, 2.5, dTorn) * uTornadoActive;
+                if (tForce > 0.001) {
+                  vec2 radial = toTorn / max(0.5, dTorn);
+                  vec2 tang = vec2(-radial.y, radial.x);
+                  float whip = sin(uWindTime * 15.5 + wTreePos.x * 0.9 + wTreePos.z * 0.9);
+                  float whip2 = cos(uWindTime * 19.0 - wTreePos.x * 0.7 + wTreePos.z * 1.1);
+                  transformed.x += tForce * swayH * (tang.x * 0.65 + whip * 0.55);
+                  transformed.z += tForce * swayH * (tang.y * 0.65 + whip2 * 0.55);
+                }
+              }
+            }`
+          );
+        shader.fragmentShader = 'uniform float uBlizzard;\n' +
+          shader.fragmentShader.replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            if (uBlizzard > 0.001) {
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), uBlizzard * 0.94);
             }`
           );
       };
@@ -12694,25 +12947,67 @@
     const activeWeathers = new Set(); // Stackable active weather set: 'storm', 'tornado', 'hail'
     let stormMood = 0, lightningFlash = 0, lightningTimer = 1.2;
 
-    // A. Heavy Slanted Storm Rain Streaks (1,400 rain streaks) + 3D Forked Lightning Bolts
-    const RAIN_COUNT = 1400;
+    // A. Heavy Slanted Storm Rain Streaks (2,800 GPU Vertex-Shader-driven rain streaks — 2x density, varied cloud-base ceiling!) + 3D Forked Lightning Bolts
+    const RAIN_COUNT = 2800;
     const rainPosArr = new Float32Array(RAIN_COUNT * 6);
-    const rainDropMeta = [];
+    const rainSpdArr = new Float32Array(RAIN_COUNT * 2);
+    const rainTailArr = new Float32Array(RAIN_COUNT * 2);
+    const rainCeilArr = new Float32Array(RAIN_COUNT * 2);
     for (let i = 0; i < RAIN_COUNT; i++) {
-      const rx = randRange(X_MIN - 4, X_MAX + 4), ry = randRange(1.0, 32.0), rz = randRange(-48, 48);
+      const rx = randRange(X_MIN - 4, X_MAX + 4), rz = randRange(-48, 48);
+      // Match varied storm-cloud base altitudes (17.5 ~ 23.2) so rain ALWAYS falls from beneath the clouds, never from clear sky above!
+      const ceilY = 17.5 + (0.5 + 0.5 * Math.sin(rx * 0.08 + rz * 0.07)) * 5.2 + randRange(-0.8, 0.8);
+      const ry = randRange(WATER_Y + 0.2, ceilY);
       const len = randRange(1.1, 2.2), spd = randRange(28, 42);
-      rainDropMeta.push({ x: rx, y: ry, z: rz, len, spd });
       const b = i * 6;
       rainPosArr[b] = rx; rainPosArr[b + 1] = ry; rainPosArr[b + 2] = rz;
-      rainPosArr[b + 3] = rx - 0.35; rainPosArr[b + 4] = ry - len; rainPosArr[b + 5] = rz + 0.12;
+      rainPosArr[b + 3] = rx; rainPosArr[b + 4] = ry; rainPosArr[b + 5] = rz;
+      rainSpdArr[i * 2] = spd; rainSpdArr[i * 2 + 1] = spd;
+      rainTailArr[i * 2] = 0.0; rainTailArr[i * 2 + 1] = len;
+      rainCeilArr[i * 2] = ceilY; rainCeilArr[i * 2 + 1] = ceilY;
     }
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPosArr, 3));
-    const stormRain = new THREE.LineSegments(
-      rainGeo,
-      new THREE.LineBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.48, depthWrite: false })
-    );
+    rainGeo.setAttribute('aSpd', new THREE.BufferAttribute(rainSpdArr, 1));
+    rainGeo.setAttribute('aTail', new THREE.BufferAttribute(rainTailArr, 1));
+    rainGeo.setAttribute('aCeil', new THREE.BufferAttribute(rainCeilArr, 1));
+    const rainShaderMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uWind: windUniforms.uWind,
+        uWaterY: { value: WATER_Y },
+        uXMin: { value: X_MIN - 4 },
+        uXSpan: { value: W + 8 }
+      },
+      vertexShader: `
+        attribute float aSpd;
+        attribute float aTail;
+        attribute float aCeil;
+        uniform float uTime, uWind, uWaterY, uXMin, uXSpan;
+        void main() {
+          vec3 p = position;
+          float hSpan = max(8.0, aCeil - uWaterY);
+          p.y = uWaterY + mod(p.y - uWaterY - uTime * aSpd, hSpan);
+          p.x = uXMin + mod(p.x - uXMin - uTime * (5.8 + uWind * 18.0), uXSpan);
+          if (aTail > 0.0) {
+            p.x -= (0.36 + uWind * 1.48) * (aTail / 1.55);
+            p.y -= aTail;
+            p.z += 0.10 + uWind * 0.22;
+          }
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: `
+        void main() {
+          gl_FragColor = vec4(0.729, 0.902, 0.992, 0.48);
+        }
+      `,
+      transparent: true,
+      depthWrite: false
+    });
+    const stormRain = new THREE.LineSegments(rainGeo, rainShaderMat);
     stormRain.visible = false;
+    stormRain.frustumCulled = false;
     root.add(stormRain);
 
     const lightningGroup = new THREE.Group();
@@ -12730,15 +13025,21 @@
     root.add(stormOvercastGroup);
     const stormCloudDarkMat = new THREE.MeshStandardMaterial({ color: '#1b222e', emissive: '#0f172a', emissiveIntensity: 0.12, roughness: 0.96, transparent: true, opacity: 0.93, depthWrite: false });
     const stormCloudMidMat = new THREE.MeshStandardMaterial({ color: '#2b3445', emissive: '#1e293b', emissiveIntensity: 0.1, roughness: 0.95, transparent: true, opacity: 0.88, depthWrite: false });
-    for (let i = 0; i < 42; i++) {
-      const col = i % 7, row = Math.floor(i / 7);
-      const sx = X_MIN + 4 + (col / 6) * (W - 8) + randRange(-7, 7);
-      const sz = -44 + (row / 5) * 88 + randRange(-6, 6);
-      const sy = randRange(19.5, 24.5); // Low oppressive thunderhead altitude right above Fuji & Skytree!
+    const stormCloudPuffs = [];
+    for (let i = 0; i < 46; i++) {
+      // Varied natural distribution: huge dense anvil clouds + medium thunderheads + smaller scattered clouds!
+      const tier = i % 10;
+      const scX = tier < 3 ? randRange(19.0, 29.0) : (tier < 7 ? randRange(10.5, 17.5) : randRange(5.5, 9.5));
+      const scZ = scX * randRange(0.75, 1.05);
+      const scY = tier < 3 ? randRange(3.2, 5.2) : randRange(1.8, 3.6);
+      const sx = randRange(X_MIN - 24, X_MAX + 24);
+      const sz = randRange(-46, 46);
+      const sy = randRange(19.2, 25.0);
       const puff = new THREE.Mesh(cloudGeo, i % 3 === 0 ? stormCloudMidMat : stormCloudDarkMat);
       puff.position.set(sx, sy, sz);
-      puff.scale.set(randRange(12.5, 20.0), randRange(2.4, 4.4), randRange(10.5, 16.5));
+      puff.scale.set(scX, scY, scZ);
       stormOvercastGroup.add(puff);
+      stormCloudPuffs.push({ mesh: puff, speed: randRange(1.1, 2.3) });
     }
     // Dramatic Translucent Downpour Rain-Shaft Curtain ("雨瀑" descending from low black clouds!)
     const rainShaftMat = new THREE.MeshBasicMaterial({ color: '#64748b', transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
@@ -12792,12 +13093,14 @@
     const tornadoRings = [];
     const tornadoWallMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.92, transparent: true, opacity: 0.52, depthWrite: false, side: THREE.DoubleSide });
     const tornadoDarkCloudMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.95, transparent: true, opacity: 0.85, depthWrite: false });
-    // Supercell Wall Cloud Collar at top of funnel
-    for (let c = 0; c < 8; c++) {
-      const ca = (c / 8) * Math.PI * 2;
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(randRange(2.4, 3.6), 1), tornadoDarkCloudMat);
-      puff.scale.set(1.5, 0.52, 1.4);
-      puff.position.set(Math.cos(ca) * 3.8, 22.8 + randRange(-0.6, 0.6), Math.sin(ca) * 3.8);
+    // Supercell Wall Cloud Collar + Localized Dark Storm Canopy directly above the tornado funnel!
+    for (let c = 0; c < 14; c++) {
+      const ca = (c / 14) * Math.PI * 2;
+      const isOuter = c >= 8;
+      const rad = isOuter ? randRange(7.5, 13.5) : randRange(3.2, 5.2);
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(randRange(isOuter ? 3.8 : 2.6, isOuter ? 6.2 : 3.8), 1), tornadoDarkCloudMat);
+      puff.scale.set(isOuter ? 1.8 : 1.5, 0.52, isOuter ? 1.6 : 1.4);
+      puff.position.set(Math.cos(ca) * rad, (isOuter ? 24.2 : 22.8) + randRange(-0.8, 0.8), Math.sin(ca) * rad);
       tornadoGroup.add(puff);
     }
     // 18 stacked tapered vortex rings forming a curved living tornado funnel
@@ -12835,13 +13138,42 @@
     const hailInst = new THREE.InstancedMesh(hailGeo, hailMat, HAIL_COUNT);
     hailInst.visible = false;
     root.add(hailInst);
+
+    // C2. Pooled 3D Water Impact Splashes & Expanding Ripple Rings (大雷雨＆冰雹落水濺起水花＋漣漪!)
+    const SPLASH_POOL = 220;
+    const splashRingGeo = new THREE.RingGeometry(0.16, 0.32, 12);
+    splashRingGeo.rotateX(-Math.PI / 2);
+    const splashRingMat = new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+    const waterSplashRings = new THREE.InstancedMesh(splashRingGeo, splashRingMat, SPLASH_POOL);
+    waterSplashRings.visible = false;
+    root.add(waterSplashRings);
+
+    const splashCrownGeo = new THREE.CylinderGeometry(0.28, 0.07, 0.52, 7, 1, true);
+    splashCrownGeo.translate(0, 0.26, 0);
+    const splashCrownMat = new THREE.MeshBasicMaterial({ color: '#f0f9ff', transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide });
+    const waterSplashCrowns = new THREE.InstancedMesh(splashCrownGeo, splashCrownMat, SPLASH_POOL);
+    waterSplashCrowns.visible = false;
+    root.add(waterSplashCrowns);
+
+    const splashPool = Array.from({ length: SPLASH_POOL }, () => ({ x: 0, z: 0, age: 99, maxAge: 0.42, size: 1.0 }));
+    let splashCursor = 0;
+    const splashDummy = new THREE.Object3D();
+    function spawnWaterSplash(sx, sz, sizeMul = 1.0) {
+      const s = splashPool[splashCursor];
+      splashCursor = (splashCursor + 1) % SPLASH_POOL;
+      s.x = sx; s.z = sz; s.age = 0;
+      s.maxAge = 0.32 + sizeMul * 0.16;
+      s.size = sizeMul;
+    }
     const hailData = [];
     const hailDummy = new THREE.Object3D();
     for (let i = 0; i < HAIL_COUNT; i++) {
+      const hx = randRange(X_MIN - 2, X_MAX + 2), hz = randRange(-46, 46);
+      const hCeil = 17.5 + (0.5 + 0.5 * Math.sin(hx * 0.08 + hz * 0.07)) * 5.2 + randRange(-0.8, 0.8);
       hailData.push({
-        x: randRange(X_MIN - 2, X_MAX + 2),
-        y: randRange(2.0, 32.0),
-        z: randRange(-46, 46),
+        x: hx,
+        y: randRange(WATER_Y + 0.5, hCeil),
+        z: hz,
         vy: -randRange(24, 34),
         vx: -randRange(3.5, 6.5),
         sc: randRange(0.75, 1.45),
@@ -13365,7 +13697,7 @@
       }
 
         stormRain.visible = hasStorm;
-        stormOvercastGroup.visible = hasStorm || hasHail || hasTornado;
+        stormOvercastGroup.visible = hasStorm || hasHail;
         tornadoGroup.visible = hasTornado;
         hailInst.visible = hasHail;
 
@@ -15846,9 +16178,19 @@
         } // end motionFlags.underground
 
         // 7. Drifting 3D Sky Clouds, Animated Voronoi Water Caustics, Ocean Whirlpools & Steam Plumes
-        const targetWind = activeWeathers.has('wind') ? 1.0 : 0.0;
+        const hasBlizzard = activeWeathers.has('blizzard');
+        if (hasBlizzard) ensureBlizzardSnowMaterials();
+        blizzardUniforms.uBlizzard.value += ((hasBlizzard ? 1.0 : 0.0) - blizzardUniforms.uBlizzard.value) * Math.min(1, rawDt * 1.4);
+        blizzardPoints.visible = hasBlizzard;
+        if (hasBlizzard) {
+          blizzardShaderMat.uniforms.uTime.value = t;
+        }
+        const targetWind = activeWeathers.has('wind') ? 1.0 : (hasBlizzard ? 0.45 : 0.0);
         windUniforms.uWind.value += (targetWind - windUniforms.uWind.value) * Math.min(1, rawDt * 2.5);
         windUniforms.uTime.value = t;
+        const hasTorn = activeWeathers.has('tornado') && typeof tornadoGroup !== 'undefined';
+        windUniforms.uTornadoActive.value += ((hasTorn ? 1.0 : 0.0) - windUniforms.uTornadoActive.value) * Math.min(1, rawDt * 3.0);
+        if (hasTorn) windUniforms.uTornadoPos.value.set(tornadoGroup.position.x, tornadoGroup.position.z);
         const wAmp = windUniforms.uWind.value;
         const wSpeedMul = 1.0 + wAmp * 3.8;
         waterNormalTex.offset.x += dt * 0.016 * wSpeedMul;
@@ -15872,9 +16214,17 @@
         });
         if (motionFlags.clouds) {
           skyClouds.forEach((cl) => {
-            cl.group.position.x += dt * cl.speed * (activeWeathers.size > 0 ? 2.1 : 1.0);
-            if (cl.group.position.x > X_MAX + 32) cl.group.position.x = X_MIN - 32;
+            cl.group.position.x -= dt * cl.speed * (1.0 + wAmp * 3.4 + (activeWeathers.size > 0 ? 0.8 : 0.0));
+            if (cl.group.position.x < X_MIN - 32) cl.group.position.x = X_MAX + 32;
           });
+          if (stormOvercastGroup.visible) {
+            const stormCloudMul = 1.0 + wAmp * 3.6;
+            for (let i = 0; i < stormCloudPuffs.length; i++) {
+              const sc = stormCloudPuffs[i];
+              sc.mesh.position.x -= dt * sc.speed * stormCloudMul;
+              if (sc.mesh.position.x < X_MIN - 30) sc.mesh.position.x = X_MAX + 30;
+            }
+          }
         }
 
           // 7.5 Extreme Weather Events Animation (Stackable: 1 = overcast grey, 2 = deep storm slate, 3 = darkest apocalyptic sky!)
@@ -15882,22 +16232,17 @@
           const targetStormMood = wCount >= 3 ? 1.0 : (wCount === 2 ? 0.78 : (wCount === 1 ? 0.52 : 0.0));
           stormMood += (targetStormMood - stormMood) * Math.min(1, rawDt * 2.4);
 
-          // A. Thunderstorm & Heavy Rain & Lightning
+          // A. Thunderstorm & Heavy Rain (GPU Vertex Shader) & Lightning
           if (activeWeathers.has('storm')) {
-            const rp = rainGeo.attributes.position.array;
-            for (let i = 0; i < RAIN_COUNT; i++) {
-              const d = rainDropMeta[i];
-              d.y -= d.spd * dt; d.x -= 5.8 * dt;
-              if (d.y < WATER_Y) {
-                d.y = 26 + Math.random() * 8;
-                d.x = X_MIN - 4 + Math.random() * (W + 8);
-                d.z = Z_MIN + 2 + Math.random() * (D - 4);
+            rainShaderMat.uniforms.uTime.value = t;
+            // Lightweight water splash spawner (3 impacts/frame on ocean & rivers — zero 1400-particle CPU loop!)
+            for (let spk = 0; spk < 3; spk++) {
+              const rx = X_MIN - 4 + Math.random() * (W + 8);
+              const rz = Z_MIN + 2 + Math.random() * (D - 4);
+              if (getTerrainHeight(rx, rz) <= WATER_Y + 0.06) {
+                spawnWaterSplash(rx, rz, 0.72);
               }
-              const b = i * 6;
-              rp[b] = d.x; rp[b + 1] = d.y; rp[b + 2] = d.z;
-              rp[b + 3] = d.x - 0.36; rp[b + 4] = d.y - d.len; rp[b + 5] = d.z + 0.1;
             }
-            rainGeo.attributes.position.needsUpdate = true;
             lightningTimer -= dt;
             if (lightningTimer <= 0) {
               triggerLightningBolt();
@@ -16075,16 +16420,26 @@
               const h = hailData[i];
               h.y += h.vy * dt;
               h.x += h.vx * dt;
-              const gy = Math.max(WATER_Y, getTerrainHeight(h.x, h.z));
+              const th = getTerrainHeight(h.x, h.z);
+              const hitWater = th <= WATER_Y + 0.06;
+              const gy = Math.max(WATER_Y, th);
               if (h.y <= gy + 0.15) {
-                if (!h.bounced) {
-                  h.y = gy + 0.16;
-                  h.vy = 6.5 + Math.random() * 4.0; // Crisp hailstone bounce!
-                  h.bounced = true;
-                } else {
-                  h.y = 26 + Math.random() * 8;
+                if (hitWater) {
+                  // Hail plunges into water: NO bounce — big splash crown & expanding ripple ring!
+                  spawnWaterSplash(h.x, h.z, 1.48);
                   h.x = X_MIN - 2 + Math.random() * (W + 4);
                   h.z = Z_MIN + 2 + Math.random() * (D - 4);
+                  h.y = 17.5 + (0.5 + 0.5 * Math.sin(h.x * 0.08 + h.z * 0.07)) * 5.2 + (Math.random() - 0.5) * 1.6;
+                  h.vy = -(24 + Math.random() * 10);
+                  h.bounced = false;
+                } else if (!h.bounced) {
+                  h.y = gy + 0.16;
+                  h.vy = 6.5 + Math.random() * 4.0; // Crisp hailstone bounce on land/roofs!
+                  h.bounced = true;
+                } else {
+                  h.x = X_MIN - 2 + Math.random() * (W + 4);
+                  h.z = Z_MIN + 2 + Math.random() * (D - 4);
+                  h.y = 17.5 + (0.5 + 0.5 * Math.sin(h.x * 0.08 + h.z * 0.07)) * 5.2 + (Math.random() - 0.5) * 1.6;
                   h.vy = -(24 + Math.random() * 10);
                   h.bounced = false;
                 }
@@ -16098,6 +16453,42 @@
               hailInst.setMatrixAt(i, hailDummy.matrix);
             }
             hailInst.instanceMatrix.needsUpdate = true;
+          }
+          // Update pooled water impact splashes & ripple rings for Storm Rain & Hail
+          const showSplashes = activeWeathers.has('storm') || activeWeathers.has('hail');
+          waterSplashRings.visible = showSplashes;
+          waterSplashCrowns.visible = showSplashes;
+          if (showSplashes) {
+            for (let i = 0; i < SPLASH_POOL; i++) {
+              const s = splashPool[i];
+              if (s.age < s.maxAge) {
+                s.age += dt;
+                const p = Math.min(1, s.age / s.maxAge);
+                // Expanding surface ripple ring
+                const rSc = s.size * (0.45 + p * 2.1);
+                splashDummy.position.set(s.x, WATER_Y + 0.05, s.z);
+                splashDummy.rotation.set(0, 0, 0);
+                splashDummy.scale.set(rSc, 1, rSc);
+                splashDummy.updateMatrix();
+                waterSplashRings.setMatrixAt(i, splashDummy.matrix);
+                // Rising & collapsing 3D splash crown plume
+                const arc = Math.sin(p * Math.PI);
+                const cW = s.size * (0.45 + p * 0.95);
+                const cH = s.size * arc * 1.45;
+                splashDummy.position.set(s.x, WATER_Y + 0.02, s.z);
+                splashDummy.scale.set(cW, Math.max(0.001, cH), cW);
+                splashDummy.updateMatrix();
+                waterSplashCrowns.setMatrixAt(i, splashDummy.matrix);
+              } else {
+                splashDummy.position.set(0, -999, 0);
+                splashDummy.scale.set(0.001, 0.001, 0.001);
+                splashDummy.updateMatrix();
+                waterSplashRings.setMatrixAt(i, splashDummy.matrix);
+                waterSplashCrowns.setMatrixAt(i, splashDummy.matrix);
+              }
+            }
+            waterSplashRings.instanceMatrix.needsUpdate = true;
+            waterSplashCrowns.instanceMatrix.needsUpdate = true;
           }
           if (motionFlags.birds) {
             skyBirds.forEach((b) => {
@@ -16493,6 +16884,14 @@
       if (currentQuality === 'eco') {
         renderer.render(scene, camera);
       } else {
+        // Odd/Even Frame Interleaving: ShadowMap updates on ODD frames, Planar Water Reflection updates on EVEN frames!
+        // Zero quality loss (keeps full 4096x4096 shadows & planar reflections), eliminates double-render spikes on RTX 3050!
+        if (renderer.shadowMap.autoUpdate) renderer.shadowMap.autoUpdate = false;
+        reflectFrameCounter++;
+        const isEvenFrame = (reflectFrameCounter % 2 === 0);
+        if (!isEvenFrame) {
+          renderer.shadowMap.needsUpdate = true;
+        }
         if (currentQuality === 'ultra') {
           waterReflectUniforms.uTime.value = t;
           // Refresh 360° city glass reflection when entering Ultra or when time-of-day shifts
@@ -16501,19 +16900,22 @@
             lastCityEnvTimeKey = curTk;
             updateCityGlassReflections();
           }
-          // Update real-time planar water reflection every 2nd frame for buttery 60 FPS!
-          reflectFrameCounter++;
-          if (reflectFrameCounter % 2 === 0) renderPlanarWaterReflection();
+          if (isEvenFrame) renderPlanarWaterReflection();
         }
         composer.render();
       }
     }
 
     if (I18N_UI[initLang] && initLang !== 'zh') applyLanguage(initLang);
-    // Final Highway Corridor Clearance Pass: nudge any remaining buildings overlapping the highway cleanly to the side!
+    // Final Highway Corridor & Stadium Clearance Pass: nudge buildings off highway and remove any overlapping ZOZO Marine Stadium!
     if (typeof shutoClearanceSamples !== 'undefined' && typeof fillerTowers !== 'undefined') {
       const nudgeAwayFromHighway = (obj) => {
         if (!obj || !obj.position) return;
+        // Permanently remove any building overlapping ZOZO Marine Stadium (142.5, -18.2)
+        if (Math.hypot(obj.position.x - 142.5, obj.position.z + 18.2) < 4.2) {
+          if (obj.parent) obj.parent.remove(obj);
+          return;
+        }
         let bestDistSq = 99999, bestPt = null;
         for (let s = 0; s < shutoClearanceSamples.length; s += 2) {
           const sp = shutoClearanceSamples[s];
@@ -16534,9 +16936,80 @@
         }
       };
       for (let i = 0; i < fillerTowers.length; i++) nudgeAwayFromHighway(fillerTowers[i].obj);
+      // Universal sweep: permanently remove ANY non-stadium building (regular Mesh OR InstancedMesh!) overlapping ZOZO Marine Stadium (142.5, -18.2) or river channels
+      if (typeof zozoGroup !== 'undefined') {
+        root.updateMatrixWorld(true);
+        const toRemove = [];
+        const removedFootprints = [];
+        const wp = new THREE.Vector3();
+        const instMat = new THREE.Matrix4();
+        const hideMat = new THREE.Matrix4().makeScale(0, 0, 0);
+        const isInsideZozo = (o) => { let p = o; while (p) { if (p === zozoGroup) return true; p = p.parent; } return false; };
+        root.traverse((obj) => {
+          if (!obj.isMesh || obj === terrainMesh || isInsideZozo(obj)) return;
+          if (obj.material === waterMat || obj.material === waterSideMat || obj.material === sumidaWaterMat) return;
+          if (obj.isInstancedMesh) {
+            const isFoliage = !!(obj.material && obj.material.userData && obj.material.userData.windPatched);
+            const gType = obj.geometry ? obj.geometry.type : '';
+            const isBldgPart = !isFoliage && (gType === 'BoxGeometry' || gType === 'ConeGeometry' || gType === 'CylinderGeometry' || gType === 'ExtrudeGeometry' || !!(obj.userData && obj.userData.isResRoofBatch));
+            let dirty = false;
+            for (let ii = 0; ii < obj.count; ii++) {
+              obj.getMatrixAt(ii, instMat);
+              wp.setFromMatrixPosition(instMat).applyMatrix4(obj.matrixWorld);
+              let kill = (wp.y < 14 && Math.hypot(wp.x - 142.5, wp.z + 18.2) < 4.5);
+              if (!kill && isBldgPart && typeof allRiverClearanceSamples !== 'undefined') {
+                for (let rs = 0; rs < allRiverClearanceSamples.length; rs += 2) {
+                  const sp = allRiverClearanceSamples[rs];
+                  const dx = wp.x - sp.x, dz = wp.z - sp.z;
+                  if (dx * dx + dz * dz < 3.6) { kill = true; break; }
+                }
+              }
+              if (kill) {
+                obj.setMatrixAt(ii, hideMat);
+                dirty = true;
+              }
+            }
+            if (dirty) obj.instanceMatrix.needsUpdate = true;
+            return;
+          }
+          obj.getWorldPosition(wp);
+          if (wp.y < 14 && Math.hypot(wp.x - 142.5, wp.z + 18.2) < 4.5) {
+            toRemove.push(obj);
+            removedFootprints.push([wp.x, wp.z]);
+            return;
+          }
+          // Also remove any tall standalone BoxGeometry building standing inside a river channel
+          if (obj.geometry && obj.geometry.type === 'BoxGeometry' && obj.geometry.parameters && obj.geometry.parameters.height > 1.2 && typeof allRiverClearanceSamples !== 'undefined') {
+            for (let rs = 0; rs < allRiverClearanceSamples.length; rs += 2) {
+              const sp = allRiverClearanceSamples[rs];
+              const dx = wp.x - sp.x, dz = wp.z - sp.z;
+              if (dx * dx + dz * dz < 4.0) {
+                const target = (obj.parent && obj.parent !== root && obj.parent.children.length <= 10) ? obj.parent : obj;
+                toRemove.push(target);
+                removedFootprints.push([wp.x, wp.z]);
+                break;
+              }
+            }
+          }
+        });
+        // Second pass: remove ANY orphaned sibling roof / cap / penthouse directly above a removed building footprint!
+        if (removedFootprints.length > 0) {
+          root.traverse((obj) => {
+            if (!obj.isMesh || obj.isInstancedMesh || obj === terrainMesh || isInsideZozo(obj)) return;
+            if (obj.material === waterMat || obj.material === waterSideMat || obj.material === sumidaWaterMat) return;
+            obj.getWorldPosition(wp);
+            for (let f = 0; f < removedFootprints.length; f++) {
+              const dx = wp.x - removedFootprints[f][0], dz = wp.z - removedFootprints[f][1];
+              if (dx * dx + dz * dz < 0.36) { toRemove.push(obj); break; }
+            }
+          });
+        }
+        toRemove.forEach((m) => { if (m.parent) m.parent.remove(m); });
+      }
     }
-    // River Corridor Clearance Pass: push any buildings overlapping Sumida, Arakawa, or Tama rivers cleanly onto the riverbank!
+    // River Corridor Clearance Pass: push any buildings overlapping Sumida, Arakawa, or Tama rivers cleanly onto the riverbank (WITH their sibling roofs/caps!)
     if (typeof allRiverClearanceSamples !== 'undefined' && typeof fillerTowers !== 'undefined') {
+      const displacedRiverBodies = [];
       const nudgeAwayFromRivers = (obj) => {
         if (!obj || !obj.position) return;
         let bestDistSq = 99999, bestSample = null;
@@ -16548,19 +17021,49 @@
         }
         const clearR = bestSample ? (bestSample.r + 1.25) : 0;
         if (bestSample && bestDistSq < clearR * clearR) {
+          const ox = obj.position.x, oz = obj.position.z, par = obj.parent;
           // If it's right inside the wide Sumida/Arakawa estuary mouth, hide it cleanly instead of nudging into adjacent water!
-          if (obj.position.z > -32 && obj.position.x > 105 && obj.position.x < 126) {
-            if (obj.parent) obj.parent.remove(obj);
+          if (ox > 105 && ox < 126 && oz > -32) {
+            if (par) {
+              displacedRiverBodies.push({ par, ox, oz, removed: true });
+              par.remove(obj);
+            }
             return;
           }
-          let dx = obj.position.x - bestSample.x, dz = obj.position.z - bestSample.z;
+          let dx = ox - bestSample.x, dz = oz - bestSample.z;
           const len = Math.hypot(dx, dz) || 0.01;
           const push = (clearR + 0.65) - len;
-          obj.position.x += (dx / len) * push;
-          obj.position.z += (dz / len) * push;
+          const mx = (dx / len) * push, mz = (dz / len) * push;
+          obj.position.x += mx;
+          obj.position.z += mz;
+          if (par) displacedRiverBodies.push({ par, ox, oz, mx, mz, removed: false });
         }
       };
       for (let i = 0; i < fillerTowers.length; i++) nudgeAwayFromRivers(fillerTowers[i].obj);
+      // Move or remove any sibling roof / cap / penthouse mesh that was left behind when its building body was nudged/removed!
+      if (displacedRiverBodies.length > 0) {
+        const byParent = new Map();
+        for (const d of displacedRiverBodies) {
+          if (!byParent.has(d.par)) byParent.set(d.par, []);
+          byParent.get(d.par).push(d);
+        }
+        byParent.forEach((list, par) => {
+          const orphansToRemove = [];
+          for (let ci = 0; ci < par.children.length; ci++) {
+            const ch = par.children[ci];
+            if (!ch || !ch.position) continue;
+            for (let k = 0; k < list.length; k++) {
+              const d = list[k];
+              if (Math.abs(ch.position.x - d.ox) < 0.25 && Math.abs(ch.position.z - d.oz) < 0.25) {
+                if (d.removed) orphansToRemove.push(ch);
+                else { ch.position.x += d.mx; ch.position.z += d.mz; }
+                break;
+              }
+            }
+          }
+          orphansToRemove.forEach((ch) => par.remove(ch));
+        });
+      }
       // Hide ANY hardcoded architectural tower in tokyoGroup that overlaps Sumida/Arakawa/Tama river channels!
       const keepRiverObjs = new Set([rainbowBridge, odaibaGroup, shutoDeck, sumidaGroup, azabuGroup, skyGroup]);
       tokyoGroup.children.forEach((ch) => {
@@ -16576,11 +17079,46 @@
         }
       });
       if (typeof fillerSmallGroups !== 'undefined') {
+        const resRoofBatches = [];
         for (let i = 0; i < fillerSmallGroups.length; i++) {
           const grp = fillerSmallGroups[i];
           if (grp && grp.children) {
-            for (let c = 0; c < grp.children.length; c++) nudgeAwayFromRivers(grp.children[c]);
+            // Iterate over a snapshot copy so par.remove(body) NEVER skips siblings!
+            [...grp.children].forEach((ch) => {
+              if (ch && ch.isInstancedMesh && ch.userData && ch.userData.isResRoofBatch) {
+                resRoofBatches.push(ch);
+              } else {
+                nudgeAwayFromRivers(ch);
+              }
+            });
           }
+        }
+        // Sync ALL InstancedMesh residential Kawara roofs & solar panels (resBatches) with their nudged/removed house bodies!
+        if (resRoofBatches.length > 0 && displacedRiverBodies.length > 0) {
+          const rMat = new THREE.Matrix4();
+          const hideRoofMat = new THREE.Matrix4().makeScale(0, 0, 0);
+          resRoofBatches.forEach((im) => {
+            let dirty = false;
+            for (let ii = 0; ii < im.count; ii++) {
+              im.getMatrixAt(ii, rMat);
+              const rx = rMat.elements[12], rz = rMat.elements[14];
+              for (let k = 0; k < displacedRiverBodies.length; k++) {
+                const d = displacedRiverBodies[k];
+                if (Math.abs(rx - d.ox) < 0.45 && Math.abs(rz - d.oz) < 0.45) {
+                  if (d.removed) {
+                    im.setMatrixAt(ii, hideRoofMat);
+                  } else {
+                    rMat.elements[12] += d.mx;
+                    rMat.elements[14] += d.mz;
+                    im.setMatrixAt(ii, rMat);
+                  }
+                  dirty = true;
+                  break;
+                }
+              }
+            }
+            if (dirty) im.instanceMatrix.needsUpdate = true;
+          });
         }
       }
     }
