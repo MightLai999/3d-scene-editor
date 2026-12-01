@@ -932,9 +932,9 @@
       <button class="ui-collapse-btn" id="btn-hide-navpad" data-i18n="hideLeft">◀ 隱藏</button>
     </div>
     <div class="nav-pad-grid">
-      <button class="nav-pad-btn" data-nav="ccw"><span class="nav-ico">↺</span><span data-i18n="navCcw">逆時針</span></button>
+      <button class="nav-pad-btn" data-nav="cw"><span class="nav-ico">↺</span><span data-i18n="navCcw">逆時針</span></button>
       <button class="nav-pad-btn" data-nav="up"><span class="nav-ico">▲</span><span data-i18n="navUp">上</span></button>
-      <button class="nav-pad-btn" data-nav="cw"><span class="nav-ico">↻</span><span data-i18n="navCw">順時針</span></button>
+      <button class="nav-pad-btn" data-nav="ccw"><span class="nav-ico">↻</span><span data-i18n="navCw">順時針</span></button>
       <button class="nav-pad-btn" data-nav="left"><span class="nav-ico">◀</span><span data-i18n="navLeft">左</span></button>
       <button class="nav-pad-btn" data-nav="down"><span class="nav-ico">▼</span><span data-i18n="navDown">下</span></button>
       <button class="nav-pad-btn" data-nav="right"><span class="nav-ico">▶</span><span data-i18n="navRight">右</span></button>
@@ -1089,7 +1089,8 @@
         <div class="section-label" data-i18n="secTime">日夜與赤富士光影</div>
         <div class="btn-group-5" style="margin-bottom: 7px;">
           <button class="btn" data-time="dawn" data-i18n="timeDawn">🌄 黎明</button>
-          <button class="btn active" data-time="day" data-i18n="timeDay">☀️ 白晝</button>
+          <button class="btn active" data-time="morning">🌤️ 上午</button>
+            <button class="btn" data-time="afternoon">☀️ 下午</button>
           <button class="btn" data-time="sunset" data-i18n="timeSunset">🌅 赤富士</button>
           <button class="btn" data-time="night" data-i18n="timeNight">🌙 夜景</button>
           <button class="btn" data-time="midnight" data-i18n="timeMidnight">🌌 深夜</button>
@@ -1104,12 +1105,15 @@
       </div>
 
       <div>
-        <div class="section-label" data-i18n="secWeather">⚡ 特殊天氣事件（雷雨／龍捲風／冰雹）</div>
+        <div class="section-label" data-i18n="secWeather">⚡ 特殊事件</div>
         <div class="btn-group-4">
           <button class="btn active" data-weather="normal" data-i18n="wxNormal">☀️ 正常</button>
           <button class="btn" data-weather="storm" data-i18n="wxStorm">⛈️ 大雷雨</button>
           <button class="btn" data-weather="tornado" data-i18n="wxTornado">🌪️ 龍捲風</button>
           <button class="btn" data-weather="hail" data-i18n="wxHail">🧊 冰雹</button>
+            <button class="btn" data-weather="tsunami">🌊 海嘯巨浪</button>
+            <button class="btn" data-weather="eclipse">🌑 日全食</button>
+            <button class="btn" data-weather="wind">💨 強風</button>
         </div>
       </div>
     </div>
@@ -1726,10 +1730,28 @@
         for (let col = 6; col < 504; col += 18) {
           const s = Math.sin(row * 17.3 + col * 31.7) * 43758.5453;
           const h = s - Math.floor(s);
-          const winCol = h < warmBias * 0.78 ? '#fef08a' : '#bae6fd';
+          // 10-step realistic color temperature palette (2200K Warm Amber Orange -> 3000K Warm Yellow -> 4200K Neutral Natural -> 5500K Daylight White -> 6500K Pure White + Cool Curtain-Wall Blue!)
+          const winPalette = [
+            '#fb923c', // 1. 2200K 深橘黃 (Amber Orange)
+            '#fdba74', // 2. 2500K 暖橘黃 (Warm Orange-Gold)
+            '#fcd34d', // 3. 2700K 溫馨黃光 (Warm Incandescent)
+            '#fde047', // 4. 3000K 柔和黃光 (Soft Yellow)
+            '#fef08a', // 5. 3400K 淡暖黃 (Light Warm)
+            '#fef9c3', // 6. 4000K 暖自然光 (Warm Natural)
+            '#fffbeb', // 7. 4500K 自然光 (Neutral Natural)
+            '#f8fafc', // 8. 5500K 純白光 (Pure White)
+            '#e0f2fe', // 9. 6200K 清冷白 (Crisp Cool White)
+            '#7dd3fc'  // 10. 玻璃帷幕冷藍 (Architectural Glass Blue)
+          ];
+          const sCol = Math.sin(row * 43.1 + col * 19.7 + warmBias * 11.3) * 43758.5453;
+          const hCol = sCol - Math.floor(sCol);
+          // Shift palette bias slightly warmer or cooler depending on building type
+          const biasedIdx = Math.min(9, Math.max(0, Math.floor((hCol * 0.82 + (1.0 - warmBias) * 0.25) * 10)));
+          const winCol = winPalette[biasedIdx];
           if (h < 0.76) { ctxEN.fillStyle = winCol; ctxEN.fillRect(col, row + 5, 12, 11); } // Night: ~76% lit
           if (h < 0.36) { ctxES.fillStyle = winCol; ctxES.fillRect(col, row + 5, 12, 11); } // Sunset: ~36% lit
-          if (h < 0.14) { ctxEM.fillStyle = winCol; ctxEM.fillRect(col, row + 5, 12, 11); } // Midnight: ~14% lit (86% OFF!)
+          if (h < 0.14) { ctxEM.fillStyle = winCol; ctxEM.fillRect(col, row + 5, 12, 11); } // Midnight fallback
+          if (h >= 0.065) { ctxEM.fillStyle = '#000000'; ctxEM.fillRect(col, row + 5, 12, 11); } // Midnight: only ~6.5% lit (93.5% OFF!)
           ctx.fillStyle = h < 0.45 ? '#26384d' : (h < 0.78 ? '#1e2d3d' : '#141e2b'); // Pure dark reflective glass in albedo!
           ctx.fillRect(col, row + 5, 12, 11);
         }
@@ -1784,7 +1806,7 @@
         if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
         return tex;
       };
-      return { emSunset: buildMasked(0.45, 7), emMidnight: buildMasked(0.18, 19) };
+      return { emSunset: buildMasked(0.42, 7), emMidnight: buildMasked(0.065, 19) };
     }
 
     // 2.0 Additional Diverse Architectural Facade Textures (Marunouchi Mullion Glass, Cream Office, Silver Ribbon)
@@ -1972,6 +1994,32 @@
       return tex;
     }
     const terrainNormalTex = createTerrainNormalMap();
+
+    // 2.0B Procedural Seamless Micro-Grain Terrain Bump Map (adds crisp organic soil, volcanic rock & wild turf roughness!)
+    const terrainBumpTex = (() => {
+      const sz = 256, c = document.createElement('canvas');
+      c.width = sz; c.height = sz;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(sz, sz);
+      for (let y = 0; y < sz; y++) {
+        for (let x = 0; x < sz; x++) {
+          const n1 = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+          const fine = n1 - Math.floor(n1);
+          const bx = Math.floor(x / 2), by = Math.floor(y / 2);
+          const n2 = Math.sin(bx * 39.346 + by * 11.135) * 43758.5453;
+          const med = n2 - Math.floor(n2);
+          const v = Math.round((fine * 0.55 + med * 0.45) * 255);
+          const idx = (y * sz + x) * 4;
+          img.data[idx] = img.data[idx + 1] = img.data[idx + 2] = v;
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(42, 28);
+      return tex;
+    })();
 
     // 2.0 Seamless Tileable Voronoi/Worley Cellular Ocean Caustics & Organic Ripple Normal Map!
     function createVoronoiWaterMaps() {
@@ -2836,8 +2884,8 @@
         if (Math.hypot(gx - (-18), gz - (-10)) < 7.5) continue;
         if (Math.hypot(gx - (-14), gz - 28) < 7.5) continue;
 
-        // Exclude dense central Tokyo / Yokohama urban concrete core (leaving Boso Peninsula, Chiba, Miura & foothills lush!)
-        if (gx > 30 && gx < 62 && gz > -28 && gz < 18) continue;
+        // Exclude Tokyo / Yokohama / Sumida / Arakawa / Tama urban core & riverbeds (ZERO grass in city rivers!)
+        if (gx > 28 && gx < 134 && gz > -95 && gz < 26) continue;
 
         // Organic clumping noise: creates natural patches of taller wild grass vs shorter turf without leaving huge bald gaps
         const patchVal = Math.sin(gx * 0.14 + Math.cos(gz * 0.12) * 1.6) * 0.5
@@ -3410,6 +3458,7 @@
     // =========================================================================
     // 9. 2.0 ANIMATED NORMAL-MAP OCEAN, RESIN LAKES, SHIP WAKES & RICH SEABED
     // =========================================================================
+    const windUniforms = { uTime: { value: 0 }, uWind: { value: 0 } };
     const waterMat = new THREE.MeshPhysicalMaterial({
       color: '#bfeaff',
       map: waterCausticTex,
@@ -3426,6 +3475,21 @@
       normalScale: new THREE.Vector2(0.36, 0.36),
       envMapIntensity: 1.45
     });
+    waterMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = windUniforms.uTime;
+      shader.uniforms.uWindAmp = windUniforms.uWind;
+      shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          if (uWindAmp > 0.001) {
+            float w1 = sin(transformed.x * 0.38 + uWindTime * 4.4 + transformed.z * 0.14) * 0.34;
+            float w2 = sin(transformed.z * 0.52 - uWindTime * 3.6 + transformed.x * 0.22) * 0.22;
+            float w3 = cos((transformed.x - transformed.z) * 0.85 + uWindTime * 6.2) * 0.12;
+            transformed.y += (w1 + w2 + w3) * uWindAmp;
+          }`
+        );
+    };
     const waterSideMat = new THREE.MeshPhysicalMaterial({
       color: '#0b7eb8', roughness: 0.07, metalness: 0.05, transmission: 0.65,
       transparent: true, opacity: 0.78, ior: 1.33, thickness: 4.2, envMapIntensity: 1.1
@@ -4218,7 +4282,46 @@
     // 10. TRUE-GEOGRAPHY SIGNATURE LANDMARKS
     // =========================================================================
     const whiteMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 });
-    const slateRoofMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.6, metalness: 0.15 });
+    // Procedural Japanese Kawara Roof Tile Diffuse + Bump Maps (日式瓦片紋理與波浪凹凸貼圖!)
+    const { kawaraTileTex, kawaraTileBump } = (() => {
+      const sz = 128;
+      const cD = document.createElement('canvas'); cD.width = sz; cD.height = sz;
+      const gD = cD.getContext('2d');
+      const cB = document.createElement('canvas'); cB.width = sz; cB.height = sz;
+      const gB = cB.getContext('2d');
+      // Base neutral light grey so material color tints it cleanly
+      gD.fillStyle = '#dcdcdc'; gD.fillRect(0, 0, sz, sz);
+      gB.fillStyle = '#505050'; gB.fillRect(0, 0, sz, sz);
+      const cols = 8, rows = 8;
+      const cw = sz / cols, rh = sz / rows;
+      for (let r = 0; r < rows; r++) {
+        const y = r * rh;
+        // Horizontal tile overlap shadow line (row step)
+        gD.fillStyle = 'rgba(0,0,0,0.28)'; gD.fillRect(0, y, sz, 2.5);
+        gB.fillStyle = '#181818'; gB.fillRect(0, y, sz, 2.5);
+        for (let c = 0; c < cols; c++) {
+          const x = c * cw;
+          // Scalloped convex tile ridge (curved gradient across each tile)
+          const grdD = gD.createLinearGradient(x, 0, x + cw, 0);
+          grdD.addColorStop(0.0, '#969696');
+          grdD.addColorStop(0.45, '#f2f2f2');
+          grdD.addColorStop(0.85, '#c8c8c8');
+          grdD.addColorStop(1.0, '#787878');
+          gD.fillStyle = grdD;
+          gD.fillRect(x, y + 2.5, cw, rh - 2.5);
+
+          const grdB = gB.createLinearGradient(x, 0, x + cw, 0);
+          grdB.addColorStop(0.0, '#202020');
+          grdB.addColorStop(0.5, '#f5f5f5');
+          grdB.addColorStop(1.0, '#202020');
+          gB.fillStyle = grdB;
+          gB.fillRect(x, y + 2.5, cw, rh - 2.5);
+        }
+      }
+      const mkT = (cv) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t; };
+      return { kawaraTileTex: mkT(cD), kawaraTileBump: mkT(cB) };
+    })();
+    const slateRoofMat = new THREE.MeshStandardMaterial({ color: '#334155', map: kawaraTileTex, bumpMap: kawaraTileBump, bumpScale: 0.42, roughness: 0.6, metalness: 0.15 });
     const vermilionMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.48 });
     const snowCapMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, transparent: true, opacity: 0 });
     const pylonMetal = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.6, roughness: 0.35 });
@@ -5873,6 +5976,166 @@
       createToriiGate(enoX, getTerrainHeight(enoX, toriiZ) - 0.05, toriiZ, 0, 0.72);
     })();
 
+    // K1.2 SHONAN RESORT BEACHES (湘南海岸・片瀨西濱＆七里濱：金黃沙灘、繽紛陽傘、紅白浮球安全水域索、白帆船與黃色香蕉船!)
+    const shonanDynamicBoats = [];
+    (function buildShonanResortBeaches() {
+      const shonanGroup = new THREE.Group();
+      root.add(shonanGroup);
+
+      // Golden warm sand texture
+      const sandMat = new THREE.MeshStandardMaterial({
+        color: '#ebd29b', roughness: 0.94, metalness: 0.0,
+        bumpMap: terrainBumpTex, bumpScale: 0.18
+      });
+      const poleMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5 });
+      const umbrellaCols = ['#ef4444', '#3b82f6', '#f59e0b', '#ec4899', '#10b981', '#06b6d4'];
+      const umbrellaMats = umbrellaCols.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, side: THREE.DoubleSide }));
+      const buoyRedMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.4 });
+      const buoyWhiteMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.4 });
+      const ropeMat = new THREE.MeshStandardMaterial({ color: '#fef08a', roughness: 0.6 });
+
+      // Two scenic Shonan beach coves flanking Enoshima Bridge (West: Katase Nishihama x=46..58, East: Shichirigahama x=64..79)
+      const beaches = [
+        { x0: 45.0, x1: 58.2, zHint: 50.5 }, // 片瀨西濱沙灘 (Katase West Beach)
+        { x0: 63.8, x1: 79.5, zHint: 51.0 }  // 片瀨東濱・七里濱沙灘 (Shichirigahama Beach)
+      ];
+
+      // Helper: find exact shoreline z where terrain crosses WATER_Y
+      function findShoreZ(x, zStart) {
+        for (let z = zStart - 6.0; z <= zStart + 8.0; z += 0.25) {
+          if (getTerrainHeight(x, z) <= WATER_Y + 0.04) return z;
+        }
+        return zStart;
+      }
+
+      beaches.forEach((b, bIdx) => {
+        const segs = 20;
+        const shorePts = [];
+        for (let i = 0; i <= segs; i++) {
+          const x = b.x0 + (b.x1 - b.x0) * (i / segs);
+          const sz = findShoreZ(x, b.zHint);
+          shorePts.push({ x, z: sz });
+        }
+
+        // 1) Golden Sand Beach Strip along shoreline
+        const sVerts = [], sIdx = [];
+        for (let i = 0; i <= segs; i++) {
+          const { x, z } = shorePts[i];
+          const landZ = z - 2.6;
+          const seaZ = z + 0.95;
+          const landY = Math.max(WATER_Y + 0.08, getTerrainHeight(x, landZ) + 0.05);
+          const seaY = WATER_Y + 0.025;
+          sVerts.push(x, landY, landZ,  x, seaY, seaZ);
+          if (i < segs) {
+            const a = i * 2;
+            sIdx.push(a, a + 1, a + 2,  a + 1, a + 3, a + 2);
+          }
+        }
+        const sGeo = new THREE.BufferGeometry();
+        sGeo.setAttribute('position', new THREE.Float32BufferAttribute(sVerts, 3));
+        sGeo.setIndex(sIdx);
+        sGeo.computeVertexNormals();
+        const sandMesh = new THREE.Mesh(sGeo, sandMat);
+        sandMesh.receiveShadow = true;
+        shonanGroup.add(sandMesh);
+
+        // 2) Colorful Beach Umbrellas & Towels on the golden sand
+        const umbConeGeo = new THREE.ConeGeometry(0.32, 0.16, 8, 1, true);
+        const umbPoleGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.36, 5);
+        const towelGeo = new THREE.BoxGeometry(0.28, 0.015, 0.16);
+        for (let i = 1; i < segs; i += 2) {
+          const { x, z } = shorePts[i];
+          for (let row = 0; row < 2; row++) {
+            const ux = x + (row === 0 ? -0.25 : 0.35);
+            const uz = z - 0.65 - row * 0.95;
+            const uy = Math.max(WATER_Y + 0.06, getTerrainHeight(ux, uz) + 0.04);
+            const uMat = umbrellaMats[(i + row * 3 + bIdx * 2) % umbrellaMats.length];
+            const pole = new THREE.Mesh(umbPoleGeo, poleMat);
+            pole.position.set(ux, uy + 0.18, uz);
+            const canopy = new THREE.Mesh(umbConeGeo, uMat);
+            canopy.position.set(ux, uy + 0.34, uz);
+            canopy.castShadow = true;
+            const towel = new THREE.Mesh(towelGeo, umbrellaMats[(i + row + 1) % umbrellaMats.length]);
+            towel.position.set(ux + 0.16, uy + 0.02, uz + 0.18);
+            towel.rotation.y = (i % 3) * 0.25;
+            shonanGroup.add(pole, canopy, towel);
+          }
+        }
+
+        // 3) Safety Swim Zone Buoy Rope (圍住安全水域的紅白浮球警戒索!)
+        const ropePts = [];
+        const pStart = shorePts[1], pEnd = shorePts[segs - 1];
+        ropePts.push(new THREE.Vector3(pStart.x, WATER_Y + 0.05, pStart.z + 0.5));
+        for (let i = 2; i <= segs - 2; i += 2) {
+          const { x, z } = shorePts[i];
+          const arch = Math.sin(((i - 1) / (segs - 2)) * Math.PI);
+          ropePts.push(new THREE.Vector3(x, WATER_Y + 0.05, z + 1.4 + arch * 1.9));
+        }
+        ropePts.push(new THREE.Vector3(pEnd.x, WATER_Y + 0.05, pEnd.z + 0.5));
+        const ropeCurve = new THREE.CatmullRomCurve3(ropePts);
+        const ropeMesh = new THREE.Mesh(new THREE.TubeGeometry(ropeCurve, 44, 0.022, 5, false), ropeMat);
+        shonanGroup.add(ropeMesh);
+        // Alternating Red & White Floating Buoys along the safety rope
+        const buoyGeo = new THREE.SphereGeometry(0.085, 8, 6);
+        for (let bi = 0; bi <= 22; bi++) {
+          const bp = ropeCurve.getPointAt(bi / 22);
+          const buoy = new THREE.Mesh(buoyGeo, bi % 2 === 0 ? buoyRedMat : buoyWhiteMat);
+          buoy.position.set(bp.x, WATER_Y + 0.06, bp.z);
+          shonanGroup.add(buoy);
+        }
+
+        // 4) White Sailboats (帆船) gently bobbing outside the safety zone
+        const sailMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, side: THREE.DoubleSide });
+        const hullMat = new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.35 });
+        for (let si = 0; si < 3; si++) {
+          const sg = new THREE.Group();
+          const hull = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.72), hullMat);
+          hull.position.y = 0.05;
+          const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.85, 5), poleMat);
+          mast.position.set(0, 0.48, 0);
+          // Triangular main sail
+          const sailGeo = new THREE.BufferGeometry();
+          sailGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.14, 0,  0, 0.88, 0,  0, 0.18, -0.42], 3));
+          sailGeo.computeVertexNormals();
+          const sail = new THREE.Mesh(sailGeo, sailMat);
+          sail.castShadow = true;
+          sg.add(hull, mast, sail);
+          const sx = b.x0 + 3.0 + si * 4.2;
+          const sz = findShoreZ(sx, b.zHint) + 4.8 + (si % 2) * 1.4;
+          sg.position.set(sx, WATER_Y + 0.02, sz);
+          sg.rotation.y = 0.4 + si * 0.7;
+          shonanGroup.add(sg);
+          shonanDynamicBoats.push({ mesh: sg, type: 'sail', baseX: sx, baseZ: sz, phase: si * 2.1 + bIdx * 3.0 });
+        }
+
+        // 5) Bright Yellow Banana Boat towed by a Jet Ski (黃色香蕉船!)
+        const bananaGrp = new THREE.Group();
+        const banMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.32, metalness: 0.1 });
+        const banTube = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.68, 8), banMat);
+        banTube.rotation.x = Math.PI / 2;
+        banTube.position.y = 0.07;
+        // Side pontoons
+        for (const px of [-0.09, 0.09]) {
+          const pon = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.56, 6), banMat);
+          pon.rotation.x = Math.PI / 2;
+          pon.position.set(px, 0.04, 0);
+          bananaGrp.add(pon);
+        }
+        // Tow jet-ski ahead
+        const ski = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.34), buoyRedMat);
+        ski.position.set(0, 0.06, 0.78);
+        const towLine = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.45, 4), poleMat);
+        towLine.rotation.x = Math.PI / 2;
+        towLine.position.set(0, 0.06, 0.48);
+        bananaGrp.add(banTube, ski, towLine);
+        const bx = (b.x0 + b.x1) * 0.5;
+        const bz = findShoreZ(bx, b.zHint) + 4.6;
+        bananaGrp.position.set(bx, WATER_Y + 0.02, bz);
+        shonanGroup.add(bananaGrp);
+        shonanDynamicBoats.push({ mesh: bananaGrp, type: 'banana', cx: bx, cz: bz, rx: 3.4, rz: 1.35, phase: bIdx * 3.14 });
+      });
+    })();
+
     // K1.5 Enoden Coastal Railway (江之島電鐵 — 藤澤車站 ⇄ 江之島 ⇄ 鎌倉高校前 ⇄ 鎌倉大佛旁)
     const enodenRaw = [
       [55.5, 44.5], [58.2, 47.0], [61.0, 49.6], [65.6, 50.4], [70.8, 50.4], [75.6, 49.8], [79.2, 48.8], [81.6, 47.6]
@@ -6260,7 +6523,20 @@
     }
     const lmRoofDeck = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.14, 1.34), lmStoneMat);
     lmRoofDeck.position.y = 7.72;
-    const lmRoofPad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.92), darkRoofTrimMat);
+    const lmHeliTex = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#334155'; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = '#94a3b8'; g.lineWidth = 4; g.strokeRect(6, 6, 116, 116);
+      g.strokeStyle = '#facc15'; g.lineWidth = 8;
+      g.beginPath(); g.arc(64, 64, 46, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#f8fafc';
+      g.fillRect(42, 34, 11, 60); g.fillRect(75, 34, 11, 60); g.fillRect(42, 58, 44, 12);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })();
+    const lmHeliMat = new THREE.MeshStandardMaterial({ map: lmHeliTex, emissive: '#fef08a', emissiveMap: lmHeliTex, emissiveIntensity: 0.12, roughness: 0.65 });
+    nightEmissives.push({ mat: lmHeliMat, day: 0.05, sunset: 0.45, night: 0.85, midnight: 0.55 });
+    const lmRoofPad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.92), lmHeliMat);
     lmRoofPad.position.y = 7.80;
     lmGroup.add(lmRoofDeck, lmRoofPad);
     yokoGroup.add(lmGroup);
@@ -6496,6 +6772,34 @@
     const azCrownFrameMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.35, metalness: 0.45 });
     const azMechCoreMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.55, metalness: 0.25 });
 
+    // Rooftop Helipad "H" Texture & Material (日本高樓屋頂直升機停機坪：深灰底＋黃圈＋醒目白色 "H"＋夜間導引燈!)
+    const helipadTex = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#334155'; g.fillRect(0, 0, 128, 128);
+      // Outer safety border
+      g.strokeStyle = '#94a3b8'; g.lineWidth = 4; g.strokeRect(6, 6, 116, 116);
+      // Yellow circle
+      g.strokeStyle = '#facc15'; g.lineWidth = 8;
+      g.beginPath(); g.arc(64, 64, 46, 0, Math.PI * 2); g.stroke();
+      // Bold crisp white "H"
+      g.fillStyle = '#f8fafc';
+      g.fillRect(42, 34, 11, 60);
+      g.fillRect(75, 34, 11, 60);
+      g.fillRect(42, 58, 44, 12);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const roofHelipadMat = new THREE.MeshStandardMaterial({
+      map: helipadTex, emissive: '#fef08a', emissiveMap: helipadTex, emissiveIntensity: 0.12, roughness: 0.65
+    });
+    nightEmissives.push({ mat: roofHelipadMat, day: 0.05, sunset: 0.45, night: 0.85, midnight: 0.55 });
+    function makeHelipadMesh(size = 0.52) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(size, 0.035, size), roofHelipadMat);
+      return m;
+    }
+
     // A. Heatherwick-Style Central Green Plaza, Terraced Garden Podium & Organic Cloud Canopy!
     const azPlazaBase = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 3.4), new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.85 }));
     azPlazaBase.position.set(-0.2, 0.07, 0); azPlazaBase.receiveShadow = true; azabuGroup.add(azPlazaBase);
@@ -6533,9 +6837,11 @@
     jpMechOuter.position.y = 8.34;
     const jpMechInner = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.32, 0.46), azMechCoreMat);
     jpMechInner.position.y = 8.38;
+    const jpHelipad = makeHelipadMesh(0.44);
+    jpHelipad.position.y = 8.56;
     const azBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), aviationBeaconMat);
     azBeacon.position.set(0.32, 8.58, 0.25);
-    jpTower.add(jpRoofGarden, jpMechOuter, jpMechInner, azBeacon);
+    jpTower.add(jpRoofGarden, jpMechOuter, jpMechInner, jpHelipad, azBeacon);
     azabuGroup.add(jpTower);
 
     // C. Azabudai Hills Residence A (237m Center Tower / JANU Tokyo — Sleek Rounded-Square Glass Tower + Green Rooftop Terrace!)
@@ -6559,14 +6865,16 @@
     resBRoofGreen.position.y = 6.72;
     const resBMech = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.44), azCrownFrameMat);
     resBMech.position.y = 6.84;
-    resB.add(resBBody, resBRoofGreen, resBMech);
+    const resBHelipad = makeHelipadMesh(0.38);
+    resBHelipad.position.y = 6.99;
+    resB.add(resBBody, resBRoofGreen, resBMech, resBHelipad);
     azabuGroup.add(resB);
 
     tokyoGroup.add(azabuGroup);
 
-    // 2.0 Open-Lattice Tokyo Skytree with Iki Blue & Miyabi Purple LED Illumination (Moved North to 62.5, y, -33.8)
+    // 2.0 Open-Lattice Tokyo Skytree with 4-Season Official Illumination (Moved cleanly off Skyliner track to 123.5, -63.2!)
     const skyGroup = new THREE.Group();
-    skyGroup.position.set(125.0, getTerrainHeight(125.0, -67.6), -67.6);
+    skyGroup.position.set(123.5, getTerrainHeight(123.5, -63.2), -63.2);
     const skySteel = new THREE.MeshStandardMaterial({ color: '#e2e8f0', emissive: '#38bdf8', emissiveIntensity: 0.2, metalness: 0.55, roughness: 0.25 });
     const skyTrussMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', emissive: '#7dd3fc', emissiveIntensity: 0.22, wireframe: true });
     const skyIkiGlow = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#38bdf8', emissiveIntensity: 0.45, roughness: 0.2 });
@@ -6846,32 +7154,91 @@
     tdGroup.add(laquaBase, laquaBlueTop, laquaWheel, tdCoasterTrack);
     tokyoGroup.add(tdGroup);
 
-    // Asakusa Kaminarimon Gate, Giant Red Lantern & Senso-ji (淺草雷門 — Moved North to 57.5, y, -32.0)
+    // Authentic Asakusa Senso-ji Complex (Moved south to 114.2, -59.5 cleanly off Skyliner track: Kaminarimon Gate + Nakamise-dori + 2-Tier Hozomon + Main Hall + Five-Story Pagoda!)
     const asaGroup = new THREE.Group();
-    asaGroup.position.set(115.0, getTerrainHeight(115.0, -64.0), -64.0);
-    const asaPlaza = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.1, 5.2), new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 0.9 }));
-    asaPlaza.position.set(0, 0.05, -0.6); asaGroup.add(asaPlaza);
-    // Kaminarimon Gate (front z = +1.4)
-    for (const gx of [-1.15, -0.58, 0.58, 1.15]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.45, 8), vermilionMat);
-      col.position.set(gx, 0.72, 1.4); col.castShadow = true; asaGroup.add(col);
+    asaGroup.position.set(114.2, getTerrainHeight(114.2, -59.5), -59.5);
+    const asaPlazaMat = new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 0.9 });
+    const asaGoldMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#fbbf24', emissiveIntensity: 0.18, roughness: 0.3, metalness: 0.78 });
+    const asaWhiteWallMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.85 });
+    const asaDarkMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.7 });
+    // Stone Temple Precinct & Central Nakamise Approach Pavement
+    const asaPlaza = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.10, 6.8), asaPlazaMat);
+    asaPlaza.position.set(-0.2, 0.05, -0.2); asaPlaza.receiveShadow = true; asaGroup.add(asaPlaza);
+
+    // 1) Kaminarimon Gate (雷門 at z = +2.6) with "雷門" Calligraphy Glowing Lantern!
+    for (const gx of [-1.05, -0.52, 0.52, 1.05]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 1.25, 8), vermilionMat);
+      col.position.set(gx, 0.62, 2.6); col.castShadow = true; asaGroup.add(col);
     }
-    const kBeam = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.24, 0.78), vermilionMat); kBeam.position.set(0, 1.45, 1.4);
-    const kRoof = new THREE.Mesh(new THREE.ConeGeometry(2.15, 0.85, 4), slateRoofMat);
-    kRoof.rotation.y = Math.PI / 4; kRoof.scale.set(1.2, 1.0, 0.62); kRoof.position.set(0, 1.98, 1.4); kRoof.castShadow = true;
-    // Giant Glowing Red Lantern (雷門大燈籠)
-    const lanternMat = new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#ef4444', emissiveIntensity: 0.75, roughness: 0.4 });
-    nightEmissives.push({ mat: lanternMat, day: 0.4, sunset: 1.3, night: 2.6 });
-    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), lanternMat);
-    lantern.scale.set(0.92, 1.25, 0.92); lantern.position.set(0, 0.96, 1.4);
-    const lCapTop = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.1, 10), new THREE.MeshStandardMaterial({ color: '#18181b' }));
-    lCapTop.position.set(0, 1.44, 1.4);
-    const lCapBot = lCapTop.clone(); lCapBot.position.set(0, 0.48, 1.4);
-    // Senso-ji Main Hall behind Nakamise Street (z = -2.0)
-    const sensoHall = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 1.6), vermilionMat); sensoHall.position.set(0, 0.62, -2.0); sensoHall.castShadow = true;
-    const sensoRoof = new THREE.Mesh(new THREE.ConeGeometry(2.35, 1.05, 4), slateRoofMat);
-    sensoRoof.rotation.y = Math.PI / 4; sensoRoof.scale.set(1.18, 1.0, 0.82); sensoRoof.position.set(0, 1.65, -2.0); sensoRoof.castShadow = true;
-    asaGroup.add(kBeam, kRoof, lantern, lCapTop, lCapBot, sensoHall, sensoRoof);
+    const kBeam = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.20, 0.62), vermilionMat); kBeam.position.set(0, 1.28, 2.6);
+    const kRoof = new THREE.Mesh(new THREE.ConeGeometry(1.92, 0.68, 4), slateRoofMat);
+    kRoof.rotation.y = Math.PI / 4; kRoof.scale.set(1.22, 1.0, 0.58); kRoof.position.set(0, 1.68, 2.6); kRoof.castShadow = true;
+    const kPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.06), asaGoldMat); kPlaque.position.set(0, 1.28, 2.92);
+    // Giant Red Lantern with crisp "雷門" calligraphy texture
+    const kLanternTex = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#dc2626'; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 2;
+      for (let y = 12; y < 128; y += 12) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
+      g.fillStyle = '#111827'; g.font = 'bold 42px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('雷', 64, 44); g.fillText('門', 64, 88);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })();
+    const lanternMat = new THREE.MeshStandardMaterial({ map: kLanternTex, color: '#ffffff', emissive: '#ef4444', emissiveMap: kLanternTex, emissiveIntensity: 0.75, roughness: 0.4 });
+    nightEmissives.push({ mat: lanternMat, day: 0.25, sunset: 1.2, night: 2.2, midnight: 1.1 });
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 12), lanternMat);
+    lantern.scale.set(0.92, 1.22, 0.92); lantern.position.set(0, 0.82, 2.6); lantern.rotation.y = -Math.PI / 2;
+    const lCapTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.08, 10), asaDarkMat); lCapTop.position.set(0, 1.24, 2.6);
+    const lCapBot = lCapTop.clone(); lCapBot.position.set(0, 0.40, 2.6);
+    asaGroup.add(kBeam, kRoof, kPlaque, lantern, lCapTop, lCapBot);
+
+    // 2) Nakamise-dori Shopping Street (仲見世商店街: twin rows of red-and-white stalls from z = +2.1 to z = +0.5!)
+    for (const sx of [-0.72, 0.72]) {
+      const stallRow = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 1.75), asaWhiteWallMat);
+      stallRow.position.set(sx, 0.25, 1.32); stallRow.castShadow = true;
+      const stallAwning = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 1.82), vermilionMat);
+      stallAwning.position.set(sx, 0.48, 1.32);
+      asaGroup.add(stallRow, stallAwning);
+    }
+
+    // 3) Hozomon Gate (寶藏門 at z = -0.15 — Iconic 2-Tier Double-Eave Vermilion Gate!)
+    const hBase = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.95, 0.92), vermilionMat); hBase.position.set(0, 0.52, -0.15); hBase.castShadow = true;
+    const hRoof1 = new THREE.Mesh(new THREE.ConeGeometry(1.95, 0.42, 4), slateRoofMat);
+    hRoof1.rotation.y = Math.PI / 4; hRoof1.scale.set(1.22, 1.0, 0.65); hRoof1.position.set(0, 1.15, -0.15);
+    const hUpper = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.58, 0.72), vermilionMat); hUpper.position.set(0, 1.48, -0.15);
+    const hRoof2 = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.56, 4), slateRoofMat);
+    hRoof2.rotation.y = Math.PI / 4; hRoof2.scale.set(1.25, 1.0, 0.65); hRoof2.position.set(0, 1.98, -0.15); hRoof2.castShadow = true;
+    asaGroup.add(hBase, hRoof1, hUpper, hRoof2);
+
+    // 4) Senso-ji Grand Main Hall (淺草寺本堂 at z = -2.25 — Sweeping Irimoya Slate-Tile Roof + Vermilion Columns!)
+    const sensoHall = new THREE.Mesh(new THREE.BoxGeometry(2.85, 1.25, 1.85), vermilionMat);
+    sensoHall.position.set(0, 0.68, -2.25); sensoHall.castShadow = true;
+    const sensoInner = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.05, 1.55), asaWhiteWallMat);
+    sensoInner.position.set(0, 0.65, -2.25);
+    const sensoRoof = new THREE.Mesh(new THREE.ConeGeometry(2.65, 1.22, 4), slateRoofMat);
+    sensoRoof.rotation.y = Math.PI / 4; sensoRoof.scale.set(1.18, 1.0, 0.85); sensoRoof.position.set(0, 1.88, -2.25); sensoRoof.castShadow = true;
+    const sensoRidge = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.14, 0.18), asaGoldMat);
+    sensoRidge.position.set(0, 2.48, -2.25);
+    asaGroup.add(sensoHall, sensoInner, sensoRoof, sensoRidge);
+
+    // 5) Iconic Five-Story Pagoda (五重塔 on the West/Left side at x = -1.95, z = -1.35!)
+    const pagGrp = new THREE.Group();
+    pagGrp.position.set(-1.95, 0.10, -1.35);
+    for (let fl = 0; fl < 5; fl++) {
+      const sc = 1.0 - fl * 0.11;
+      const yBase = fl * 0.56;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.68 * sc, 0.38, 0.68 * sc), vermilionMat);
+      body.position.y = yBase + 0.19; body.castShadow = true;
+      const eave = new THREE.Mesh(new THREE.ConeGeometry(0.76 * sc, 0.24, 4), slateRoofMat);
+      eave.rotation.y = Math.PI / 4; eave.position.y = yBase + 0.46; eave.castShadow = true;
+      pagGrp.add(body, eave);
+    }
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.055, 0.88, 8), asaGoldMat);
+    spire.position.y = 5 * 0.56 + 0.36;
+    pagGrp.add(spire);
+    asaGroup.add(pagGrp);
+
     tokyoGroup.add(asaGroup);
 
     // Rainbow Bridge spanning Tokyo Bay to Odaiba (Shifted North & Enlarged 1.22x!)
@@ -6902,39 +7269,139 @@
     rbAsphalt.position.y = 0.115;
     rbAsphalt.receiveShadow = true;
     rainbowBridge.add(rbAsphalt);
-    const rbLightStrip = new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#f472b6', emissiveIntensity: 0.4 });
-    nightEmissives.push({ mat: rbLightStrip, day: 0.2, sunset: 1.1, night: 2.4 });
-    const rbEdge1 = new THREE.Mesh(new THREE.BoxGeometry(rbLen, 0.08, 0.08), rbLightStrip); rbEdge1.position.set(0, 0.12, 0.36);
-    const rbEdge2 = rbEdge1.clone(); rbEdge2.position.z = -0.36; rainbowBridge.add(rbEdge1, rbEdge2);
-    for (const tx of [-2.2, 2.2]) {
-      for (const tz of [-0.38, 0.38]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 0.22), whiteMat); col.position.set(tx, 0.65, tz); col.castShadow = true; rainbowBridge.add(col);
+
+    // Authentic Rainbow Bridge Illumination & Steel Truss Architecture (主塔純白探照燈＋鋼索規律小型紅燈＋側面明顯鋼構桁架與淡翠綠下弦光!)
+    const rbTowerGlowMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f8fafc', emissiveIntensity: 0.15, roughness: 0.35, metalness: 0.15 });
+    const rbCableSteelMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.45, metalness: 0.65 });
+    const rbCableRedMat = new THREE.MeshStandardMaterial({ color: '#ff3b30', emissive: '#ef4444', emissiveIntensity: 0.6, roughness: 0.2 });
+    const rbTrussSteelMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.5, metalness: 0.55 });
+    const rbTrussGreenMat = new THREE.MeshStandardMaterial({ color: '#34d399', emissive: '#10b981', emissiveIntensity: 0.25, roughness: 0.3 });
+    nightEmissives.push(
+      { mat: rbTowerGlowMat,  day: 0.02, sunset: 0.35, night: 0.92, midnight: 0.54 },
+      { mat: rbCableRedMat,   day: 0.15, sunset: 1.68, night: 3.85, midnight: 2.16 },
+      { mat: rbTrussGreenMat, day: 0.02, sunset: 0.65, night: 1.65, midnight: 0.90 }
+    );
+
+    // Prominent Side Steel Truss Girders + Subtle Emerald Green Underglow along both sides of the deck
+    const trussBayCount = 22;
+    const bayLen = rbLen / trussBayCount;
+    const trussH = 0.34;
+    const diagLen = Math.hypot(bayLen, trussH);
+    const diagAng = Math.atan2(trussH, bayLen);
+    const diagGeo = new THREE.BoxGeometry(diagLen, 0.035, 0.035);
+    const postGeo = new THREE.BoxGeometry(0.035, trussH, 0.035);
+    for (const tz of [-0.38, 0.38]) {
+      // Lower steel chord + emerald green underglow strip
+      const lowerChord = new THREE.Mesh(new THREE.BoxGeometry(rbLen, 0.055, 0.055), rbTrussSteelMat);
+      lowerChord.position.set(0, -trussH + 0.06, tz);
+      const greenStrip = new THREE.Mesh(new THREE.BoxGeometry(rbLen, 0.032, 0.04), rbTrussGreenMat);
+      greenStrip.position.set(0, -trussH + 0.02, tz);
+      rainbowBridge.add(lowerChord, greenStrip);
+      // Repeating diagonal & vertical steel truss members
+      for (let b = 0; b < trussBayCount; b++) {
+        const bx = -rbLen * 0.5 + (b + 0.5) * bayLen;
+        const diag = new THREE.Mesh(diagGeo, rbTrussSteelMat);
+        diag.position.set(bx, -trussH * 0.5 + 0.06, tz);
+        diag.rotation.z = (b % 2 === 0 ? 1 : -1) * diagAng;
+        const post = new THREE.Mesh(postGeo, rbTrussSteelMat);
+        post.position.set(-rbLen * 0.5 + b * bayLen, -trussH * 0.5 + 0.06, tz);
+        rainbowBridge.add(diag, post);
       }
-      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.9), whiteMat); c1.position.set(tx, 2.35, 0);
-      const c2 = c1.clone(); c2.position.y = 1.35; rainbowBridge.add(c1, c2);
     }
-    for (const cz of [-0.36, 0.36]) {
+
+    // Two Iconic Bright-White Floodlit Main Towers (主橋塔加強純白探照燈照明!)
+    for (const tx of [-2.2, 2.2]) {
+      for (const tz of [-0.40, 0.40]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.65, 0.24), rbTowerGlowMat);
+        col.position.set(tx, 0.65, tz); col.castShadow = true; rainbowBridge.add(col);
+      }
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.96), rbTowerGlowMat); c1.position.set(tx, 2.35, 0);
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.92), rbTowerGlowMat); c2.position.set(tx, 1.35, 0);
+      const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.92), rbTowerGlowMat); c3.position.set(tx, -0.55, 0);
+      rainbowBridge.add(c1, c2, c3);
+    }
+
+    // Main Suspension Cables (dark steel) + Regularly Spaced Small Red LED Lights along the cables!
+    const redBulbGeo = new THREE.SphereGeometry(0.036, 6, 6);
+    for (const cz of [-0.38, 0.38]) {
       const catCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-4.4, 0.1, cz), new THREE.Vector3(-3.3, 1.15, cz), new THREE.Vector3(-2.2, 2.4, cz),
+        new THREE.Vector3(-4.4, 0.1, cz), new THREE.Vector3(-3.3, 1.15, cz), new THREE.Vector3(-2.2, 2.42, cz),
         new THREE.Vector3(-1.1, 1.05, cz), new THREE.Vector3(0, 0.55, cz), new THREE.Vector3(1.1, 1.05, cz),
-        new THREE.Vector3(2.2, 2.4, cz), new THREE.Vector3(3.3, 1.15, cz), new THREE.Vector3(4.4, 0.1, cz)
+        new THREE.Vector3(2.2, 2.42, cz), new THREE.Vector3(3.3, 1.15, cz), new THREE.Vector3(4.4, 0.1, cz)
       ]);
-      rainbowBridge.add(new THREE.Mesh(new THREE.TubeGeometry(catCurve, 44, 0.045, 5, false), rbLightStrip));
-      for (let h = 1; h < 18; h++) {
-        const hp = catCurve.getPointAt(h / 18);
-        if (hp.y > 0.2) {
-          const hang = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, hp.y, 4), whiteMat);
+      rainbowBridge.add(new THREE.Mesh(new THREE.TubeGeometry(catCurve, 48, 0.032, 5, false), rbCableSteelMat));
+      for (let h = 1; h < 24; h++) {
+        const hp = catCurve.getPointAt(h / 24);
+        // Small regularly-spaced red cable light
+        const bulb = new THREE.Mesh(redBulbGeo, rbCableRedMat);
+        bulb.position.copy(hp);
+        rainbowBridge.add(bulb);
+        // Vertical suspender rope
+        if (hp.y > 0.22) {
+          const hang = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, hp.y, 4), rbTrussSteelMat);
           hang.position.set(hp.x, hp.y * 0.5, cz); rainbowBridge.add(hang);
         }
       }
     }
 
-    // Odaiba Fuji TV Building (Anchored on Odaiba Island at 53.6, y, -4.9)
+    // Odaiba Fuji TV Building (Kenzo Tange Masterpiece: Twin Silver-White Grid Towers + 3-Level Open Skybridge Grid + Suspended Titanium "Hachitama" Sphere + Rooftop Helipad!)
     const odaibaGroup = new THREE.Group(); odaibaGroup.position.set(112.2, getTerrainHeight(112.2, -15.6), -15.6);
+    odaibaGroup.rotation.y = -0.22; // Face Tokyo Bay & Rainbow Bridge cleanly
     secondaryLandmarks.push({ obj: odaibaGroup, baseScale: 1.0, dioramaScale: 1.65 });
-    const fujiTvBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 1.0), cityMatCool); fujiTvBody.position.y = 0.8;
-    const fujiTvSphere = new THREE.Mesh(new THREE.SphereGeometry(0.52, 16, 14), new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.78, roughness: 0.18 }));
-    fujiTvSphere.position.set(0.15, 1.45, 0.25); odaibaGroup.add(fujiTvBody, fujiTvSphere); tokyoGroup.add(odaibaGroup);
+    {
+      const ftSilverMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.38, metalness: 0.35 });
+      const ftFrameMat  = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.42, metalness: 0.42 });
+      const ftGlassMat  = new THREE.MeshStandardMaterial({ map: cityTexSilver.diff, color: '#cbd5e1', emissive: '#fef3c7', emissiveMap: cityTexSilver.em, emissiveIntensity: 0.14, roughness: 0.22, metalness: 0.55 });
+      nightEmissives.push({ mat: ftGlassMat, day: 0.0, sunset: 0.75, night: 1.75, midnight: 0.95, emMaps: { sunset: cityTexSilver.emSunset, night: cityTexSilver.em, midnight: cityTexSilver.emMidnight } });
+      const ftSphereMat = new THREE.MeshStandardMaterial({ color: '#d4dce6', metalness: 0.86, roughness: 0.16, envMapIntensity: 1.8 });
+      const ftSphereWinMat = new THREE.MeshStandardMaterial({ color: '#1e293b', emissive: '#fde68a', emissiveIntensity: 0.25, roughness: 0.15, metalness: 0.7 });
+      nightEmissives.push({ mat: ftSphereWinMat, day: 0.05, sunset: 0.85, night: 1.9, midnight: 0.8 });
+
+      // 1) Wide Lower Podium Base
+      const podium = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.34, 1.15), ftSilverMat);
+      podium.position.set(0, 0.17, 0); podium.castShadow = true; podium.receiveShadow = true;
+      odaibaGroup.add(podium);
+
+      // 2) Left Media Tower & Right Office Tower (framing the open central grid!)
+      const leftTower = new THREE.Mesh(new THREE.BoxGeometry(0.82, 1.95, 0.96), ftGlassMat);
+      leftTower.position.set(-1.12, 1.12, 0); leftTower.castShadow = true;
+      const rightTower = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.88, 0.96), ftGlassMat);
+      rightTower.position.set(1.06, 1.08, 0); rightTower.castShadow = true;
+      // Crisp white architectural outer frames around both towers
+      const leftCap = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.08, 1.00), ftSilverMat); leftCap.position.set(-1.12, 2.12, 0);
+      const rightCap = new THREE.Mesh(new THREE.BoxGeometry(0.99, 0.08, 1.00), ftSilverMat); rightCap.position.set(1.06, 2.04, 0);
+      // Rooftop Helipad "H" on Right Office Tower (matching Google 3D!)
+      const ftHeli = makeHelipadMesh(0.46);
+      ftHeli.position.set(1.06, 2.10, 0);
+      odaibaGroup.add(leftTower, rightTower, leftCap, rightCap, ftHeli);
+
+      // 3) Central Open-Air 3-Level Skybridge Corridors + Vertical Structural Shafts (iconic see-through grid!)
+      for (const by of [0.68, 1.24, 1.80]) {
+        for (const bz of [-0.30, 0.30]) {
+          const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.13, 0.16), ftFrameMat);
+          bridge.position.set(-0.04, by, bz); bridge.castShadow = true;
+          odaibaGroup.add(bridge);
+        }
+      }
+      // Vertical elevator & structural shafts cutting cleanly through the central void
+      for (const vx of [-0.42, 0.22]) {
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.92, 0.88), ftSilverMat);
+        shaft.position.set(vx, 1.12, 0); shaft.castShadow = true;
+        odaibaGroup.add(shaft);
+      }
+
+      // 4) Iconic Suspended Titanium Observation Sphere "Hachitama" (はちたま) nestled in the upper-left grid!
+      const sphereGrp = new THREE.Group();
+      sphereGrp.position.set(-0.36, 1.72, 0.18);
+      const fujiTvSphere = new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 18), ftSphereMat);
+      fujiTvSphere.castShadow = true;
+      // Horizontal panoramic observation window belt around the sphere equator
+      const winBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.446, 0.446, 0.09, 24, 1, true), ftSphereWinMat);
+      winBelt.position.y = 0.05;
+      sphereGrp.add(fujiTvSphere, winBelt);
+      odaibaGroup.add(sphereGrp);
+    }
+    tokyoGroup.add(odaibaGroup);
 
     // 2.0 Diverse 11-Archetype Shinjuku / Shiodome / Roppongi Glass & Vertical-Fin Metropolis Builder!
     function createCurtainFacadeMat({ glassA, glassB, frameCol, mode = 'curtain', emCol = '#fef08a', roughness = 0.16, metalness = 0.74 }) {
@@ -6989,7 +7456,9 @@
               if ((col + (y >> 4)) % 4 === 0) gD.fillRect(x + 2, y + 3, 21, 12);
               const h = Math.sin(y * 11.3 + col * 41.7) * 28471.3;
               if ((h - Math.floor(h)) > 0.50) {
-                gE.fillStyle = (col + (y >> 4)) % 4 === 0 ? '#e0f2fe' : emCol;
+                const cwPal = ['#fb923c', '#fdba74', '#fcd34d', '#fef08a', '#fef9c3', '#fffbeb', '#f8fafc', '#e0f2fe', '#bae6fd', '#38bdf8'];
+                const cIdx = Math.floor(Math.abs(Math.sin(y * 23.7 + col * 17.1) * 43758.5) % cwPal.length);
+                gE.fillStyle = cwPal[cIdx];
                 gE.fillRect(x + 3, y + 4, 19.5, 9.5);
               }
             }
@@ -6998,11 +7467,32 @@
         gD.fillStyle = frameCol;
         for (let x = 0; x < 256; x += 25.6) gD.fillRect(x, 0, 2.0, 512);
       }
+      // Paint subtle recessed window-sill AO shadows onto diffuse & generate matching deep-recessed architectural relief bumpMap!
+      const cB = document.createElement('canvas'); cB.width = 256; cB.height = 512;
+      const gB = cB.getContext('2d');
+      gB.fillStyle = '#e8e8e8'; gB.fillRect(0, 0, 256, 512); // Raised structural mullions & floor slabs
+      const winStepX = (mode === 'verticalFin') ? 12 : 25.6;
+      const winStepY = 16;
+      for (let y = 0; y < 512; y += winStepY) {
+        // Raised horizontal floor spandrel
+        gB.fillStyle = '#ffffff'; gB.fillRect(0, y, 256, 3.5);
+        for (let x = 0; x < 256; x += winStepX) {
+          // Deeply recessed glass pane in bump map
+          gB.fillStyle = '#262626'; gB.fillRect(x + 2.5, y + 4.0, Math.max(4, winStepX - 4.5), winStepY - 5.5);
+          // Subtle top-ledge AO shadow inside each recessed window on diffuse map for 3D depth illusion!
+          gD.fillStyle = 'rgba(2, 6, 23, 0.36)';
+          gD.fillRect(x + 2.0, y + 3.2, Math.max(4, winStepX - 4.0), 2.4);
+          gD.fillStyle = 'rgba(255, 255, 255, 0.14)';
+          gD.fillRect(x + 2.0, y + winStepY - 2.0, Math.max(4, winStepX - 4.0), 1.2);
+        }
+      }
       const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+      const bumpTex = new THREE.CanvasTexture(cB); bumpTex.anisotropy = 4;
       const emNightTex = mk(cE);
       const emSparse = createSparseEmissiveMaps(cE, 25.6, 16, true);
       const m = new THREE.MeshStandardMaterial({
-        map: mk(cD), emissive: emCol, emissiveMap: emNightTex, emissiveIntensity: 0.12,
+        map: mk(cD), bumpMap: bumpTex, bumpScale: 0.52,
+        emissive: emCol, emissiveMap: emNightTex, emissiveIntensity: 0.12,
         roughness, metalness, envMapIntensity: 1.55
       });
       nightEmissives.push({ mat: m, day: 0.0, sunset: 0.85, night: 1.85, midnight: 1.30, emMaps: { sunset: emSparse.emSunset, night: emNightTex, midnight: emSparse.emMidnight } });
@@ -7209,9 +7699,27 @@
       return tex;
     }
     const sumidaWaterTex = createSumidaFlowTexture();
-    const sumidaWaterMat = new THREE.MeshStandardMaterial({
-      map: sumidaWaterTex, roughness: 0.16, metalness: 0.36, envMapIntensity: 1.45,
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, side: THREE.DoubleSide
+    // Upgraded Modern PBR Flowing River Water (matches ocean wave normal ripples & sky reflections — no 1990s striped texture!)
+    const riverNormalTex = waterNormalTex.clone();
+    riverNormalTex.needsUpdate = true;
+    riverNormalTex.wrapS = riverNormalTex.wrapT = THREE.RepeatWrapping;
+    riverNormalTex.repeat.set(3.5, 28);
+    const sumidaWaterMat = new THREE.MeshPhysicalMaterial({
+      color: '#1b6fa8',
+      normalMap: riverNormalTex,
+      normalScale: new THREE.Vector2(0.52, 0.52),
+      roughness: 0.09,
+      metalness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      ior: 1.333,
+      envMapIntensity: 1.65,
+      transparent: true,
+      opacity: 0.90,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      side: THREE.DoubleSide
     });
     sumidaWaterMat.onBeforeCompile = (shader) => {
       shader.vertexShader = 'attribute float aEstuaryFade;\nvarying float vEstuaryFade;\n' +
@@ -7219,12 +7727,38 @@
       shader.fragmentShader = 'varying float vEstuaryFade;\n' +
         shader.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor.a *= vEstuaryFade;\n#include <dithering_fragment>');
     };
-    const sumidaBankMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.8, side: THREE.DoubleSide });
+    const riverEmbankTex = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      // Realistic darker weathered Japanese stone-block sloped embankment (護岸石垣) + dark slate promenade
+      g.fillStyle = '#475569'; g.fillRect(0, 0, 128, 128);
+      // Inner sloped stone-block face (darker wet-stone grey)
+      g.fillStyle = '#334155'; g.fillRect(0, 0, 46, 128);
+      // Top concrete promenade deck (medium weathered grey)
+      g.fillStyle = '#64748b'; g.fillRect(46, 0, 46, 128);
+      // Outer grassy shoulder
+      g.fillStyle = '#3f6234'; g.fillRect(92, 0, 36, 128);
+      // Masonry mortar lines & expansion joints
+      g.fillStyle = 'rgba(15, 23, 42, 0.42)';
+      for (let y = 0; y < 128; y += 16) {
+        g.fillRect(0, y, 92, 2);
+      }
+      for (let x = 15; x < 46; x += 15) g.fillRect(x, 0, 2, 128);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      return t;
+    })();
+    const sumidaBankMat = new THREE.MeshStandardMaterial({
+      map: riverEmbankTex, roughness: 0.86, metalness: 0.04, side: THREE.DoubleSide
+    });
+    const allRiverClearanceSamples = [];
+    const riverTreeMats = [];
     function createSeamlessRiverMeshes(curve, segs, halfW, bankW) {
-      const wVerts = [], wUvs = [], wFade = [], wIdx = [], bVerts = [], bIdx = [];
+      const wVerts = [], wUvs = [], wFade = [], wIdx = [], bVerts = [], bUvs = [], bIdx = [];
       for (let i = 0; i <= segs; i++) {
         const u = i / segs;
         const p = curve.getPointAt(u);
+        if (i % 2 === 0) allRiverClearanceSamples.push({ x: p.x, z: p.z, r: halfW + 0.95 });
         const tan = curve.getTangentAt(u);
         const nx = -tan.z, nz = tan.x;
         const len = Math.hypot(nx, nz) || 1;
@@ -7257,10 +7791,86 @@
       wGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wUvs, 2));
       wGeo.setAttribute('aEstuaryFade', new THREE.Float32BufferAttribute(wFade, 1));
       wGeo.setIndex(wIdx); wGeo.computeVertexNormals();
-      const bGeo = new THREE.BufferGeometry();
-      bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bVerts, 3));
-      bGeo.setIndex(bIdx); bGeo.computeVertexNormals();
-      return [new THREE.Mesh(bGeo, sumidaBankMat), new THREE.Mesh(wGeo, sumidaWaterMat)];
+      // Build TRUE 3D Sloped Dark Stone Embankments on BOTH banks, strictly trimmed before the ocean bay (zero walls sticking into Tokyo Bay!)
+      const wallVerts = [], wallUvs = [], wallIdx = [];
+      const slopeRun = 0.22, deckW = 0.22, wallH = 0.26;
+      const riverTreeGroup = new THREE.Group();
+      const isSumidaRiver = (halfW > 0.70); // Sumida gets iconic riverside Sakura rows; Arakawa/Tama get green riverside tree rows!
+      const rTreeMat = new THREE.MeshStandardMaterial({ color: isSumidaRiver ? '#f472b6' : '#65a30d', roughness: 0.78 });
+      const rTreeTrunkMat = new THREE.MeshStandardMaterial({ color: '#5c4033', roughness: 0.9 });
+      riverTreeMats.push({ mat: rTreeMat, isSakura: isSumidaRiver });
+      const rTreeCrownGeo = new THREE.SphereGeometry(0.18, 7, 6);
+      const rTreeTrunkGeo = new THREE.CylinderGeometry(0.028, 0.04, 0.22, 5);
+
+      for (const side of [-1, 1]) {
+        let prevValid = false;
+        let prevBase = -1;
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const p = curve.getPointAt(u);
+          const th = getTerrainHeight(p.x, p.z);
+          // Strictly stop embankment before open ocean bay!
+          const onLand = (u <= 0.76) && (th > WATER_Y + 0.06);
+          if (!onLand) { prevValid = false; continue; }
+
+          const tan = curve.getTangentAt(u);
+          const nx = -tan.z, nz = tan.x, len = Math.hypot(nx, nz) || 1;
+          const rx = nx / len, rz = nz / len;
+          const estuaryFlare = Math.pow(Math.max(0, u - 0.70) / 0.30, 1.7) * 1.15;
+          const curW = halfW + estuaryFlare;
+          const wy = Math.max(WATER_Y + 0.02, th + 0.05);
+          const topY = wy + wallH;
+          const botY = wy - 0.14;
+
+          // Sloped trapezoidal embankment: inner bottom at curW - 0.04, sloped up to inner top at curW + slopeRun, outer top at curW + slopeRun + deckW
+          const ibD = curW - 0.04;
+          const itD = curW + slopeRun;
+          const otD = curW + slopeRun + deckW;
+          const obD = otD + 0.10;
+
+          const curBase = wallVerts.length / 3;
+          wallVerts.push(
+            p.x + side * rx * ibD, botY, p.z + side * rz * ibD,
+            p.x + side * rx * itD, topY, p.z + side * rz * itD,
+            p.x + side * rx * otD, topY, p.z + side * rz * otD,
+            p.x + side * rx * obD, botY, p.z + side * rz * obD
+          );
+          const vc = u * 36;
+          wallUvs.push(0.0, vc,  0.35, vc,  0.72, vc,  1.0, vc);
+
+          if (prevValid) {
+            const b = prevBase, n = curBase;
+            wallIdx.push(b, n, b + 1,  b + 1, n, n + 1);
+            wallIdx.push(b + 1, n + 1, b + 2,  b + 2, n + 1, n + 2);
+            wallIdx.push(b + 2, n + 2, b + 3,  b + 3, n + 2, n + 3);
+          }
+          prevValid = true;
+          prevBase = curBase;
+
+          // Plant lush dense riverside tree rows on SELECTED segments only (Sumida Sakura promenade u=0.16..0.46, Arakawa/Tama green trees u=0.22..0.52)
+          const inTreeSeg = isSumidaRiver ? (u >= 0.16 && u <= 0.46) : (u >= 0.22 && u <= 0.52);
+          if (inTreeSeg) {
+            const tx = p.x + side * rx * (itD + deckW * 0.55);
+            const tz = p.z + side * rz * (itD + deckW * 0.55);
+            const tr = new THREE.Mesh(rTreeTrunkGeo, rTreeTrunkMat);
+            tr.position.set(tx, topY + 0.12, tz);
+            const cr = new THREE.Mesh(rTreeCrownGeo, rTreeMat);
+            cr.position.set(tx, topY + 0.30, tz);
+            cr.scale.set(1.32, 1.15, 1.32);
+            cr.castShadow = true;
+            riverTreeGroup.add(tr, cr);
+          }
+        }
+      }
+      const wallGeo = new THREE.BufferGeometry();
+      wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallVerts, 3));
+      wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUvs, 2));
+      wallGeo.setIndex(wallIdx);
+      wallGeo.computeVertexNormals();
+      const wallMesh = new THREE.Mesh(wallGeo, sumidaBankMat);
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      return [wallMesh, new THREE.Mesh(wGeo, sumidaWaterMat), riverTreeGroup];
     }
     sumidaGroup.add(...createSeamlessRiverMeshes(sumidaCurve, 84, 0.78, 0.96));
 
@@ -7614,6 +8224,12 @@
     const parkTrunkMat = new THREE.MeshStandardMaterial({ color: '#5c4033', roughness: 0.9 });
     const parkPathMat = new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 0.86 });
     const foliageMaterials = [];
+    riverTreeMats.forEach(({ mat, isSakura }) => {
+      foliageMaterials.push(isSakura
+        ? { mat, spring: new THREE.Color('#f472b6'), summer: new THREE.Color('#4d7c3f'), autumn: new THREE.Color('#dc2626'), winter: new THREE.Color('#cbd5e1') }
+        : { mat, spring: new THREE.Color('#65a30d'), summer: new THREE.Color('#2f6e32'), autumn: new THREE.Color('#eab308'), winter: new THREE.Color('#cbd5e1') }
+      );
+    });
     foliageMaterials.push(
       { mat: urbanParkLawnMat,   spring: new THREE.Color('#4d8b46'), summer: new THREE.Color('#2f6e32'), autumn: new THREE.Color('#8a6d3b'), winter: new THREE.Color('#d8e4ee') },
       { mat: urbanParkSakuraMat, spring: new THREE.Color('#f472b6'), summer: new THREE.Color('#4d7c3f'), autumn: new THREE.Color('#c26a2b'), winter: new THREE.Color('#94a3b8') },
@@ -7639,6 +8255,8 @@
     const parkCanopyGeo = new THREE.DodecahedronGeometry(0.28, 1);
     const parkTrunkGeo = new THREE.CylinderGeometry(0.032, 0.052, 0.34, 5);
     URBAN_PARKS.forEach((pk, pIdx) => {
+      // Skip any urban park that overlaps Sumida, Arakawa, or Tama river corridors!
+      if (allRiverClearanceSamples.some((sp) => Math.hypot(pk.x - sp.x, pk.z - sp.z) < sp.r + pk.r * 0.75)) return;
       const py = getTerrainHeight(pk.x, pk.z);
       if (py < WATER_Y + 0.15) return;
       const pg = new THREE.Group();
@@ -7842,7 +8460,7 @@
       if (Math.hypot(bx - 94.5, bz + 62.5) < 4.2) continue;  // Tokyo Dome (shifted north!)
       if (Math.hypot((bx - 94.8) / 6.4, (bz + 49.5) / 6.2) < 1.0) continue; // Tokyo Imperial Palace & Chidorigafuchi!
       if (Math.hypot(bx - 104.5, bz + 62.5) < 4.8) continue; // Ueno Park & Keisei Ueno
-      if (Math.hypot(bx - 115.0, bz + 64.0) < 3.3) continue; // Asakusa Kaminarimon
+      if (Math.hypot(bx - 114.2, bz + 59.5) < 4.5) continue; // Asakusa Senso-ji Precinct (shifted south)
       if (Math.hypot(bx - 125.0, bz + 67.6) < 2.5) continue; // Tokyo Skytree
       if (Math.hypot(bx - 128.5, bz + 23.0) < 5.0) continue; // Tokyo Disney Resort (shifted east)
       const bw = randRange(0.55, 1.35), bd = randRange(0.55, 1.35);
@@ -7964,7 +8582,7 @@
 
     // 9 Authentic Japanese Roof Colors (Charcoal, Navy Slate, Terracotta Red, Wine Red, Pine Green, Cobalt Blue, Warm Ochre, Silver Galvalume, Espresso)
     const jpRoofHex = ['#334155', '#28364a', '#a84432', '#8c3b46', '#2e6b56', '#3b82b8', '#b88c52', '#94a3b8', '#594238'];
-    const jpRoofMats = jpRoofHex.map(hex => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.68, metalness: 0.14 }));
+    const jpRoofMats = jpRoofHex.map(hex => new THREE.MeshStandardMaterial({ color: hex, map: kawaraTileTex, bumpMap: kawaraTileBump, bumpScale: 0.45, roughness: 0.66, metalness: 0.14 }));
     const resBatches = { hip: [], gable: [], shed: [], solar: [] };
     const batchDummy = new THREE.Object3D();
     function pushResBatch(list, wx, wy, wz, rotY, sx, sy, sz, colorHex, rotZ = 0) {
@@ -7976,10 +8594,22 @@
       list.push({ mat: batchDummy.matrix.clone(), col: colorHex ? new THREE.Color(colorHex) : null });
     }
     function flushResidentialBatches() {
+      // Ensure pitched roof geometries have crisp tile UVs for Japanese Kawara roof tiles + bump map!
+      [unitHipRoofGeo, unitGableRoofGeo, unitShedRoofGeo].forEach((g) => {
+        if (!g.attributes.uv) {
+          const p = g.attributes.position;
+          const uvs = new Float32Array(p.count * 2);
+          for (let i = 0; i < p.count; i++) {
+            uvs[i * 2] = p.getX(i) + 0.5;
+            uvs[i * 2 + 1] = p.getZ(i) + 0.5;
+          }
+          g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        }
+      });
       const specs = [
-        [resBatches.hip, unitHipRoofGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68, metalness: 0.14 }), true],
-        [resBatches.gable, unitGableRoofGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68, metalness: 0.14 }), true],
-        [resBatches.shed, unitShedRoofGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68, metalness: 0.14 }), true],
+        [resBatches.hip, unitHipRoofGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', map: kawaraTileTex, bumpMap: kawaraTileBump, bumpScale: 0.55, roughness: 0.65, metalness: 0.14 }), true],
+        [resBatches.gable, unitGableRoofGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', map: kawaraTileTex, bumpMap: kawaraTileBump, bumpScale: 0.55, roughness: 0.65, metalness: 0.14 }), true],
+        [resBatches.shed, unitShedRoofGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', map: kawaraTileTex, bumpMap: kawaraTileBump, bumpScale: 0.55, roughness: 0.65, metalness: 0.14 }), true],
         [resBatches.solar, unitBoxGeo, jpSolarMat, false]
       ];
       specs.forEach(([items, geo, mat, hasColor]) => {
@@ -8032,7 +8662,7 @@
       if (Math.hypot(bx - 94.5, bz + 62.5) < 4.2) return false;   // Tokyo Dome (shifted north!)
       if (Math.hypot((bx - 94.8) / 6.4, (bz + 49.5) / 6.2) < 1.0) return false; // Tokyo Imperial Palace & Chidorigafuchi!
       if (Math.hypot(bx - 104.5, bz + 62.5) < 4.8) return false;  // Ueno Park & Keisei Ueno
-      if (Math.hypot(bx - 115.0, bz + 64.0) < 3.2) return false;  // Asakusa Kaminarimon
+      if (Math.hypot(bx - 114.2, bz + 59.5) < 4.4) return false;  // Asakusa Senso-ji Precinct (shifted south)
       if (Math.hypot(bx - 125.0, bz + 67.6) < 2.4) return false;  // Tokyo Skytree
       if (Math.hypot(bx - 128.5, bz + 23.0) < 5.0) return false;  // Tokyo Disney Resort
       if (Math.hypot(bx - 87.6, bz - 19.6) < 4.6) return false;   // Yokohama Minato Mirai
@@ -8873,15 +9503,92 @@
       mitsuiGrp.add(mitsuiBody, mitsuiPent);
       nsGroup.add(mitsuiGrp);
 
-      // 8. 新宿住友大廈 (Shinjuku Sumitomo "Triangle" Building, 210m — Iconic Chamfered Triangular White Grid Tower!)
+      // 8. 新宿住友大廈 (Shinjuku Sumitomo "Triangle" Building, 210m — Authentic Chamfered Triangular White Precast Grid Tower + 3 Rooftop Cores + Sankaku Hiroba Glass Atrium Canopy!)
       const sumiGrp = new THREE.Group(); sumiGrp.position.set(-1.35, 0.1, -2.35);
-      const sumiBody = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 6.85, 3), nsWhiteGridMat);
-      sumiBody.rotation.y = Math.PI / 6; sumiBody.position.y = 3.42; sumiBody.castShadow = true;
-      const sumiRoof1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.36, 0.42), nsSilverMat);
-      sumiRoof1.position.set(-0.22, 7.02, 0.12);
-      const sumiRoof2 = sumiRoof1.clone(); sumiRoof2.position.set(0.24, 7.02, -0.14);
-      addMast(sumiGrp, 0, 7.18, 0, 0.55);
-      sumiGrp.add(sumiBody, sumiRoof1, sumiRoof2);
+      {
+        // High-res white precast concrete facade with neat recessed square office windows + 10-step night lights!
+        const sumiTex = (() => {
+          const cD = document.createElement('canvas'); cD.width = 256; cD.height = 512;
+          const gD = cD.getContext('2d');
+          const cE = document.createElement('canvas'); cE.width = 256; cE.height = 512;
+          const gE = cE.getContext('2d');
+          const cB = document.createElement('canvas'); cB.width = 256; cB.height = 512;
+          const gB = cB.getContext('2d');
+          gD.fillStyle = '#e5e9f0'; gD.fillRect(0, 0, 256, 512); // Iconic bright silver-white precast grid
+          gE.fillStyle = '#000000'; gE.fillRect(0, 0, 256, 512);
+          gB.fillStyle = '#f0f0f0'; gB.fillRect(0, 0, 256, 512);
+          const pal = ['#fb923c', '#fcd34d', '#fef08a', '#fef9c3', '#fffbeb', '#f8fafc', '#e0f2fe', '#bae6fd'];
+          for (let y = 6; y < 504; y += 12) {
+            for (let x = 6; x < 250; x += 14) {
+              // Crisp dark recessed square windows
+              gD.fillStyle = '#1e293b'; gD.fillRect(x, y, 8, 7);
+              gB.fillStyle = '#202020'; gB.fillRect(x, y, 8, 7);
+              const h = Math.sin(y * 19.3 + x * 41.7) * 43758.5;
+              if ((h - Math.floor(h)) > 0.42) {
+                gE.fillStyle = pal[Math.floor(Math.abs(h) % pal.length)];
+                gE.fillRect(x, y, 8, 7);
+              }
+            }
+          }
+          const mk = (cv, srgb) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+          return { diff: mk(cD, true), em: mk(cE, true), bump: mk(cB, false), emSparse: createSparseEmissiveMaps(cE, 14, 12, true) };
+        })();
+        const sumiFacadeMat = new THREE.MeshStandardMaterial({
+          map: sumiTex.diff, bumpMap: sumiTex.bump, bumpScale: 0.48,
+          emissive: '#fef3c7', emissiveMap: sumiTex.em, emissiveIntensity: 0.14,
+          roughness: 0.42, metalness: 0.22
+        });
+        nightEmissives.push({ mat: sumiFacadeMat, day: 0.0, sunset: 0.80, night: 1.80, midnight: 0.90, emMaps: { sunset: sumiTex.emSparse.emSunset, night: sumiTex.em, midnight: sumiTex.emSparse.emMidnight } });
+
+        // Authentic Chamfered Triangle (6-sided clipped triangle) Shaft
+        const triShape = new THREE.Shape();
+        const R = 1.02, ch = 0.22;
+        const corners = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+        corners.forEach((ang, idx) => {
+          const a1 = ang - ch, a2 = ang + ch;
+          const x1 = Math.cos(a1) * R, y1 = Math.sin(a1) * R;
+          const x2 = Math.cos(a2) * R, y2 = Math.sin(a2) * R;
+          if (idx === 0) triShape.moveTo(x1, y1); else triShape.lineTo(x1, y1);
+          triShape.lineTo(x2, y2);
+        });
+        triShape.closePath();
+        const sumiExtrude = new THREE.ExtrudeGeometry(triShape, { depth: 6.85, bevelEnabled: false, steps: 1 });
+        sumiExtrude.rotateX(-Math.PI / 2);
+        // Clean cylindrical-like UVs along the 6 vertical walls
+        const posA = sumiExtrude.attributes.position;
+        const uvA = new Float32Array(posA.count * 2);
+        for (let i = 0; i < posA.count; i++) {
+          const px = posA.getX(i), py = posA.getY(i), pz = posA.getZ(i);
+          const ang = (Math.atan2(pz, px) + Math.PI) / (Math.PI * 2);
+          uvA[i * 2] = ang * 3.0;
+          uvA[i * 2 + 1] = py * 0.45;
+        }
+        sumiExtrude.setAttribute('uv', new THREE.BufferAttribute(uvA, 2));
+        const sumiBody = new THREE.Mesh(sumiExtrude, sumiFacadeMat);
+        sumiBody.rotation.y = Math.PI / 6; sumiBody.castShadow = true; sumiBody.receiveShadow = true;
+        sumiGrp.add(sumiBody);
+
+        // Iconic Rooftop: Dark Triangular Central Atrium Pit + 3 White Mechanical Penthouse Cores!
+        const roofWell = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 3), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 }));
+        roofWell.rotation.y = Math.PI / 6; roofWell.position.y = 6.88;
+        sumiGrp.add(roofWell);
+        for (let k = 0; k < 3; k++) {
+          const a = k * ((2 * Math.PI) / 3) + Math.PI / 6;
+          const core = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.32), nsSilverMat);
+          core.position.set(Math.cos(a) * 0.42, 7.03, Math.sin(a) * 0.42);
+          core.rotation.y = -a;
+          sumiGrp.add(core);
+        }
+        addMast(sumiGrp, -0.22, 7.20, 0.12, 0.45);
+        addMast(sumiGrp,  0.24, 7.20, -0.14, 0.45);
+
+        // Iconic Ground-Level "Sankaku Hiroba" Sloped Blue-Glass Atrium Canopy wrapping the base!
+        const canopyMat = new THREE.MeshPhysicalMaterial({ color: '#60a5fa', roughness: 0.14, metalness: 0.35, transparent: true, opacity: 0.72, clearcoat: 1.0 });
+        const sumiCanopy = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.72, 0.62, 3), canopyMat);
+        sumiCanopy.rotation.y = Math.PI / 6;
+        sumiCanopy.position.y = 0.31;
+        sumiGrp.add(sumiCanopy);
+      }
       nsGroup.add(sumiGrp);
 
       // 9. 新宿野村大廈 (Shinjuku Nomura Building, 209m — Bright White Vertical-Ribbed Tower North of Sompo!)
@@ -11394,11 +12101,19 @@
     }
 
     // 2.0 Multi-Tier Organic Merged Tree Geometries (1 draw call per species!)
-    function buildLayeredPineGeometry() {
-      const c1 = new THREE.ConeGeometry(0.46, 0.68, 7); c1.translate(0, 0.0, 0);
-      const c2 = new THREE.ConeGeometry(0.36, 0.62, 7); c2.rotateY(0.5); c2.translate(0, 0.36, 0);
-      const c3 = new THREE.ConeGeometry(0.24, 0.52, 7); c3.rotateY(1.0); c3.translate(0, 0.68, 0);
-      return BufferGeometryUtils.mergeGeometries([c1, c2, c3]);
+    function buildLayeredPineGeometry(tiers = 3) {
+      const cones = [];
+      for (let t = 0; t < tiers; t++) {
+        const f = tiers > 1 ? t / (tiers - 1) : 0;
+        const rad = 0.48 * (1.0 - f * 0.56);
+        const h = 0.64 * (1.0 - f * 0.28);
+        const yOff = t * (0.92 / Math.max(2, tiers - 0.3)) * (1.0 + (tiers - 3) * 0.14);
+        const c = new THREE.ConeGeometry(rad, h, 7);
+        c.rotateY(t * 0.55);
+        c.translate(0, yOff, 0);
+        cones.push(c);
+      }
+      return BufferGeometryUtils.mergeGeometries(cones);
     }
     function buildOrganicClumpGeometry() {
       const p1 = new THREE.DodecahedronGeometry(0.38, 1); p1.translate(0, 0.08, 0);
@@ -11407,19 +12122,58 @@
       const p4 = new THREE.DodecahedronGeometry(0.25, 1); p4.translate(-0.08, 0.24, 0.18);
       return BufferGeometryUtils.mergeGeometries([p1, p2, p3, p4]);
     }
-    const pineCrownGeo = buildLayeredPineGeometry();
+    const pineCrownGeos = {
+      2: buildLayeredPineGeometry(2),
+      3: buildLayeredPineGeometry(3),
+      4: buildLayeredPineGeometry(4),
+      5: buildLayeredPineGeometry(5),
+      6: buildLayeredPineGeometry(6)
+    };
+    const pineCrownGeo = pineCrownGeos[3];
     const clumpCrownGeo = buildOrganicClumpGeometry();
 
     const dummy = new THREE.Object3D();
     const instCol = new THREE.Color();
+    // Procedural Organic Foliage Leaf & Pine-Needle Diffuse + Bump Textures (adds lush leafy texture to all trees!)
+    const { foliageLeafTex, foliageLeafBump } = (() => {
+      const sz = 256;
+      const cD = document.createElement('canvas'); cD.width = sz; cD.height = sz;
+      const gD = cD.getContext('2d');
+      const cB = document.createElement('canvas'); cB.width = sz; cB.height = sz;
+      const gB = cB.getContext('2d');
+      gD.fillStyle = '#c8c8c8'; gD.fillRect(0, 0, sz, sz);
+      gB.fillStyle = '#404040'; gB.fillRect(0, 0, sz, sz);
+      // Paint hundreds of overlapping organic leaf / pine-needle clusters
+      for (let i = 0; i < 650; i++) {
+        const s1 = Math.sin(i * 12.9898) * 43758.5453; const rx = (s1 - Math.floor(s1)) * sz;
+        const s2 = Math.sin(i * 78.233) * 43758.5453;  const ry = (s2 - Math.floor(s2)) * sz;
+        const s3 = Math.sin(i * 39.346) * 43758.5453;  const r = 4 + (s3 - Math.floor(s3)) * 9;
+        const s4 = Math.sin(i * 91.7) * 43758.5453;    const lum = Math.floor(145 + (s4 - Math.floor(s4)) * 110);
+        const bLum = Math.floor(90 + (s4 - Math.floor(s4)) * 165);
+        gD.fillStyle = `rgb(${lum},${lum},${lum})`;
+        gB.fillStyle = `rgb(${bLum},${bLum},${bLum})`;
+        // Wrap around edges for seamless tiling
+        for (const ox of [-sz, 0, sz]) {
+          for (const oy of [-sz, 0, sz]) {
+            if (rx + ox > -16 && rx + ox < sz + 16 && ry + oy > -16 && ry + oy < sz + 16) {
+              gD.beginPath(); gD.ellipse(rx + ox, ry + oy, r, r * 0.55, (i % 7) * 0.45, 0, Math.PI * 2); gD.fill();
+              gB.beginPath(); gB.ellipse(rx + ox, ry + oy, r, r * 0.55, (i % 7) * 0.45, 0, Math.PI * 2); gB.fill();
+            }
+          }
+        }
+      }
+      const mkT = (cv) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.5, 2.5); return t; };
+      return { foliageLeafTex: mkT(cD), foliageLeafBump: mkT(cB) };
+    })();
     // foliageMaterials hoisted earlier so urban parks & forests share seasonal color transitions!
-    function createInstancedTrees(pts, springHex, summerHex, autumnHex, winterHex, isPine) {
-      const clearPts = pts.filter(([tx, , tz]) => !nearShinkansen(tx, tz, 1.75) && !nearSkyliner(tx, tz, 1.45) && !nearYamanote(tx, tz, 1.85) && !nearSumidaRiver(tx, tz, 1.45) && Math.hypot(tx + 21.0, tz + 33.0) > 8.2);
+    function createInstancedTrees(pts, springHex, summerHex, autumnHex, winterHex, isPine, tierOverride = 3) {
+      const clearPts = pts.filter(([tx, , tz]) => !nearShinkansen(tx, tz, 1.75) && !nearSkyliner(tx, tz, 1.45) && !nearYamanote(tx, tz, 1.85) && !nearSumidaRiver(tx, tz, 1.45) && Math.hypot(tx + 21.0, tz + 33.0) > 8.2 && Math.hypot(tx - 114.2, tz + 59.5) > 4.4);
       if (!clearPts.length) return;
       const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.085, 0.56, 5), new THREE.MeshStandardMaterial({ color: '#4a3222', roughness: 0.92 }), clearPts.length);
-      const crownMat = new THREE.MeshStandardMaterial({ color: springHex, roughness: 0.86, envMapIntensity: 0.35 });
+      const crownMat = new THREE.MeshStandardMaterial({ color: springHex, map: foliageLeafTex, bumpMap: foliageLeafBump, bumpScale: 0.35, roughness: 0.86, envMapIntensity: 0.35 });
       foliageMaterials.push({ mat: crownMat, spring: new THREE.Color(springHex), summer: new THREE.Color(summerHex), autumn: new THREE.Color(autumnHex), winter: new THREE.Color(winterHex) });
-      const crownInst = new THREE.InstancedMesh(isPine ? pineCrownGeo : clumpCrownGeo, crownMat, clearPts.length);
+      const crownGeo = isPine ? (pineCrownGeos[tierOverride] || pineCrownGeo) : clumpCrownGeo;
+      const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, clearPts.length);
       trunkInst.castShadow = crownInst.castShadow = crownInst.receiveShadow = true;
       clearPts.forEach(([tx, ty, tz, sc], i) => {
         const rotY = rand() * 6.28;
@@ -11449,10 +12203,25 @@
       else if (bucket === 2) pinePtsRed.push(pinePts[i]);
       else pinePtsShed.push(pinePts[i]);
     }
-    const pineForestMeshes = createInstancedTrees(pinePtsGreen,  '#2b5922', '#14522b', '#235920', '#dce9f7', true);
-    createInstancedTrees(pinePtsYellow, '#346928', '#1b6332', '#eab308', '#dce9f7', true);
-    createInstancedTrees(pinePtsRed,    '#2e6125', '#17592e', '#dc2626', '#dce9f7', true);
-    const pineShedMeshes = createInstancedTrees(pinePtsShed,   '#2b5922', '#14522b', '#9a6b3e', '#cbd5e1', true);
+    // Helper: spawn pines distributed strictly as 2-tier (10%), 3-tier (30%), 4-tier (25%), 5-tier (25%), 6-tier (10%)!
+    function createVariedTierPines(ptsArr, sp, su, au, wi) {
+      const buckets = { 2: [], 3: [], 4: [], 5: [], 6: [] };
+      for (let i = 0; i < ptsArr.length; i++) {
+        const m = i % 20; // 20-slot exact ratio: 2->2(10%), 3->6(30%), 4->5(25%), 5->5(25%), 6->2(10%)
+        const tier = m < 2 ? 2 : (m < 8 ? 3 : (m < 13 ? 4 : (m < 18 ? 5 : 6)));
+        buckets[tier].push(ptsArr[i]);
+      }
+      let firstRes = null;
+      for (const tKey of [2, 3, 4, 5, 6]) {
+        const res = createInstancedTrees(buckets[tKey], sp, su, au, wi, true, tKey);
+        if (!firstRes && res) firstRes = res;
+      }
+      return firstRes;
+    }
+    const pineForestMeshes = createVariedTierPines(pinePtsGreen,  '#2b5922', '#14522b', '#235920', '#dce9f7');
+    createVariedTierPines(pinePtsYellow, '#346928', '#1b6332', '#eab308', '#dce9f7');
+    createVariedTierPines(pinePtsRed,    '#2e6125', '#17592e', '#dc2626', '#dce9f7');
+    const pineShedMeshes = createInstancedTrees(pinePtsShed,   '#2b5922', '#14522b', '#9a6b3e', '#cbd5e1', true, 4);
     // Keep reference to half-shed pine crown mesh so its foliage visibly thins out by ~45% in Autumn!
     const autumnShedCrownInst = pineShedMeshes ? pineShedMeshes.crownInst : null;
     const autumnShedBaseMatrices = [];
@@ -11468,7 +12237,7 @@
     // 12.5B WILD LOW SHRUBS (野外矮小型灌木叢 — 填補野外空地，隨四季變色!)
     const shrubGeo = new THREE.IcosahedronGeometry(0.28, 1);
     shrubGeo.scale(1.25, 0.72, 1.15);
-    const shrubMat = new THREE.MeshStandardMaterial({ color: '#3f7d2f', roughness: 0.90, metalness: 0.0 });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: '#3f7d2f', map: foliageLeafTex, bumpMap: foliageLeafBump, bumpScale: 0.30, roughness: 0.90, metalness: 0.0 });
     foliageMaterials.push({
       mat: shrubMat,
       spring: new THREE.Color('#4d9438'),
@@ -11489,7 +12258,7 @@
         const sy = getTerrainHeight(sx, sz);
         if (sy < 0.75 || sy > 6.5) continue;
         if (Math.hypot(sx - FUJI_X, sz - FUJI_Z) < 25.0) continue; // off Mt. Fuji
-        if (sx > 28 && sx < 64 && sz > -30 && sz < 20) continue;   // off Tokyo core
+        if (sx > 28 && sx < 134 && sz > -95 && sz < 26) continue;   // off Tokyo urban core & rivers
         if (nearShinkansen(sx, sz, 1.8) || nearSkyliner(sx, sz, 1.5) || nearYamanote(sx, sz, 1.8)) continue;
         const sc = randRange(0.55, 1.25);
         dummy.position.set(sx, sy + 0.12 * sc, sz);
@@ -11511,7 +12280,7 @@
     // 12.5C SEASONAL KOCHIA HILLS (日本波波草／掃帚草：春夏療癒嫩綠 -> 秋天火紅酒紅 -> 冬天淺金枯草!)
     const kochiaGeo = new THREE.SphereGeometry(0.24, 9, 7);
     kochiaGeo.scale(1.05, 0.92, 1.05);
-    const kochiaMat = new THREE.MeshStandardMaterial({ color: '#65c43a', roughness: 0.92, metalness: 0.0 });
+    const kochiaMat = new THREE.MeshStandardMaterial({ color: '#65c43a', map: foliageLeafTex, bumpMap: foliageLeafBump, bumpScale: 0.32, roughness: 0.92, metalness: 0.0 });
     foliageMaterials.push({
       mat: kochiaMat,
       spring: new THREE.Color('#84cc16'), // Fresh lime-green fluffy balls
@@ -11581,6 +12350,347 @@
     // 12.6 2.0 EXTREME WEATHER EVENTS: THUNDERSTORM, TORNADO & HAILSTORM (Multi-Selection Stackable!)
     // =========================================================================
     let currentWeather = 'normal';
+
+    // D. 3D Curling Tsunami / Mega Wave Wall + Tumbling Whitecap Foam + Dynamic Sea Spray Particles (海嘯巨浪!)
+    const tsunamiGroup = new THREE.Group();
+    tsunamiGroup.visible = false;
+    root.add(tsunamiGroup);
+
+    // Build dramatic curved C-shaped curling wave cross-section (narrowed to 106 & shifted east to x=80 so it cleanly clears Izu Peninsula!)
+    const waveWidth = 106, waveSegX = 64, waveSegC = 18;
+    const wavePos = [], waveBasePos = [], waveUv = [], waveIdx = [];
+    // Curling wave profile (local Z: front-to-back, local Y: height up to 11.5 units!)
+    const waveProfile = [];
+    for (let j = 0; j <= waveSegC; j++) {
+      const f = j / waveSegC; // 0 = back slope, 0.72 = crest top, 1.0 = curling lip plunging forward (-Z)
+      let pz, py;
+      if (f < 0.65) {
+        const u = f / 0.65;
+        pz = 14.0 * (1.0 - u);
+        py = Math.pow(u, 1.5) * 10.2;
+      } else {
+        const u = (f - 0.65) / 0.35; // Curling forward lip!
+        const ang = u * Math.PI * 0.92;
+        pz = -Math.sin(ang) * 3.8;
+        py = 10.2 - (1.0 - Math.cos(ang)) * 3.2;
+      }
+      waveProfile.push([pz, py]);
+    }
+    for (let ix = 0; ix <= waveSegX; ix++) {
+      const ux = ix / waveSegX;
+      const wx = (ux - 0.5) * waveWidth;
+      // Natural organic wave height & forward curve variation along the crest
+      const arch = Math.sin(ux * Math.PI);
+      const hMul = 0.55 + 0.55 * arch + Math.sin(ux * Math.PI * 5.0) * 0.08;
+      const zBend = -Math.sin(ux * Math.PI) * 5.5 + Math.cos(ux * Math.PI * 3.0) * 1.6;
+      for (let j = 0; j <= waveSegC; j++) {
+        const [pz, py] = waveProfile[j];
+        wavePos.push(wx, py * hMul, pz + zBend);
+        waveBasePos.push(wx, py * hMul, pz + zBend);
+        waveUv.push(ux * 10, j / waveSegC);
+      }
+    }
+    const strideW = waveSegC + 1;
+    for (let ix = 0; ix < waveSegX; ix++) {
+      for (let j = 0; j < waveSegC; j++) {
+        const a = ix * strideW + j, b = a + 1, c = a + strideW, d0 = c + 1;
+        waveIdx.push(a, c, b,  b, c, d0);
+      }
+    }
+    const tsunamiWaveGeo = new THREE.BufferGeometry();
+    tsunamiWaveGeo.setAttribute('position', new THREE.Float32BufferAttribute(wavePos, 3));
+    tsunamiWaveGeo.setAttribute('uv', new THREE.Float32BufferAttribute(waveUv, 2));
+    tsunamiWaveGeo.setIndex(waveIdx);
+    tsunamiWaveGeo.computeVertexNormals();
+
+    // Deep ominous ocean-teal translucent wave body with white foam crest texture
+    const tsunamiTex = (() => {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      const grd = g.createLinearGradient(0, 0, 0, 256);
+      grd.addColorStop(0.0, '#072a45');  // Deep dark ocean back
+      grd.addColorStop(0.45, '#0b5380'); // Translucent teal-blue face
+      grd.addColorStop(0.68, '#38bdf8'); // Sunlit turquoise crest
+      grd.addColorStop(0.80, '#e0f2fe'); // Churning whitecap foam
+      grd.addColorStop(1.0, '#ffffff');  // Pure white crashing lip!
+      g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+      // Streaky foam veins
+      g.fillStyle = 'rgba(255,255,255,0.42)';
+      for (let k = 0; k < 180; k++) {
+        const fx = (Math.sin(k * 19.3) * 0.5 + 0.5) * 256;
+        const fy = 135 + (Math.cos(k * 31.7) * 0.5 + 0.5) * 120;
+        g.fillRect(fx, fy, 4 + (k % 12), 18 + (k % 26));
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      return t;
+    })();
+    const tsunamiWaveMat = new THREE.MeshPhysicalMaterial({
+      map: tsunamiTex, normalMap: waterNormalTex, normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.14, metalness: 0.08, clearcoat: 1.0, transparent: true, opacity: 0.90, side: THREE.DoubleSide
+    });
+    const tsunamiWaveMesh = new THREE.Mesh(tsunamiWaveGeo, tsunamiWaveMat);
+    tsunamiWaveMesh.castShadow = true;
+    tsunamiGroup.add(tsunamiWaveMesh);
+
+    // Churning White Sea Spray & Foam Mist Particles exploding along the crashing lip!
+    const SPRAY_COUNT = 900;
+    const sprayPos = new Float32Array(SPRAY_COUNT * 3);
+    const sprayMeta = [];
+    for (let i = 0; i < SPRAY_COUNT; i++) {
+      const ux = i / SPRAY_COUNT;
+      const sx = (ux - 0.5) * waveWidth;
+      const arch = Math.sin(ux * Math.PI);
+      const sy = (0.55 + 0.55 * arch) * 9.5 + (Math.random() - 0.5) * 2.4;
+      const sz = -Math.sin(ux * Math.PI) * 5.5 - 2.2 + (Math.random() - 0.5) * 3.5;
+      sprayPos[i * 3] = sx; sprayPos[i * 3 + 1] = sy; sprayPos[i * 3 + 2] = sz;
+      sprayMeta.push({ x: sx, baseY: sy, baseZ: sz, phase: Math.random() * 6.28, spd: 2.5 + Math.random() * 3.5 });
+    }
+    const sprayGeo = new THREE.BufferGeometry();
+    sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+    const sprayPoints = new THREE.Points(
+      sprayGeo,
+      new THREE.PointsMaterial({ color: '#f8fafc', size: 1.35, transparent: true, opacity: 0.78, depthWrite: false })
+    );
+    tsunamiGroup.add(sprayPoints);
+    let tsunamiProgress = 0;
+
+    // E. 3D Total Solar Eclipse with Solar Corona & Diamond Ring Starburst (日全食＋璀璨鑽石環!)
+    const eclipseGroup = new THREE.Group();
+    eclipseGroup.visible = false;
+    // Positioned high in the scenic sky above Mt. Fuji & Tokyo Bay so it's prominently visible!
+    eclipseGroup.position.set(18.0, 62.0, -78.0);
+    root.add(eclipseGroup);
+
+    // 1) Crisp, Tight Solar Corona Ring (half the spread radius — forms a razor-sharp glowing ring hugging the black moon!)
+    const coronaTex = (() => {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(128, 128, 52, 128, 128, 126);
+      grd.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+      grd.addColorStop(0.18, 'rgba(255,255,255,0.98)'); // Razor-sharp inner ring right at the lunar limb!
+      grd.addColorStop(0.38, 'rgba(224,242,254,0.52)');
+      grd.addColorStop(0.68, 'rgba(186,230,253,0.14)');
+      grd.addColorStop(1.0, 'rgba(56,189,248,0.0)');
+      g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    })();
+    const eclipseCorona = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: coronaTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })
+    );
+    eclipseCorona.position.set(0, 0, -1.2);
+    eclipseCorona.renderOrder = 1;
+    eclipseCorona.scale.set(22.0, 22.0, 1);
+    eclipseGroup.add(eclipseCorona);
+
+    // 1b) Irregular Filamentous Totality Corona (不規則細絲狀日冕流 — 僅於100%全食、兩側鑽石環之間展開!)
+    const streamerCoronaTex = (() => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      const cx = 256, cy = 256, r0 = 44;
+      // Deterministic PRNG so the streamer pattern is always balanced & photographic
+      let s = 42197;
+      const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+
+      // A. Asymmetric major helmet streamers (不規則主日冕羽流)
+      const majorPlumes = [
+        { ang: -2.45, len: 245, spread: 0.24, alpha: 0.28 },
+        { ang: -1.32, len: 235, spread: 0.28, alpha: 0.26 },
+        { ang: -0.42, len: 248, spread: 0.30, alpha: 0.30 },
+        { ang: 0.35,  len: 195, spread: 0.22, alpha: 0.22 },
+        { ang: 0.95,  len: 238, spread: 0.26, alpha: 0.26 },
+        { ang: 1.62,  len: 225, spread: 0.25, alpha: 0.25 },
+        { ang: 2.28,  len: 242, spread: 0.27, alpha: 0.28 },
+        { ang: 3.02,  len: 185, spread: 0.20, alpha: 0.20 }
+      ];
+      g.globalCompositeOperation = 'lighter';
+      for (const p of majorPlumes) {
+        const layers = 14;
+        for (let l = 0; l < layers; l++) {
+          const t = (l / (layers - 1)) - 0.5;
+          const a = p.ang + t * p.spread + (rnd() - 0.5) * 0.04;
+          const len = p.len * (0.72 + (1.0 - Math.abs(t) * 1.4) * 0.32 + (rnd() - 0.5) * 0.12);
+          const x1 = cx + Math.cos(a) * r0, y1 = cy + Math.sin(a) * r0;
+          const x2 = cx + Math.cos(a) * len, y2 = cy + Math.sin(a) * len;
+          const curve = (rnd() - 0.5) * 28;
+          const mx = cx + Math.cos(a) * (r0 + (len - r0) * 0.45) - Math.sin(a) * curve;
+          const my = cy + Math.sin(a) * (r0 + (len - r0) * 0.45) + Math.cos(a) * curve;
+          const lg = g.createLinearGradient(x1, y1, x2, y2);
+          const peakA = p.alpha * (0.45 + 0.55 * (1.0 - Math.abs(t) * 1.8));
+          lg.addColorStop(0.0, `rgba(240,248,255,${(peakA * 0.95).toFixed(3)})`);
+          lg.addColorStop(0.28, `rgba(205,228,252,${(peakA * 0.65).toFixed(3)})`);
+          lg.addColorStop(0.68, `rgba(155,192,232,${(peakA * 0.22).toFixed(3)})`);
+          lg.addColorStop(1.0, 'rgba(120,165,215,0)');
+          g.strokeStyle = lg;
+          g.lineWidth = 4.5 + rnd() * 9.0;
+          g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo(mx, my, x2, y2); g.stroke();
+        }
+      }
+
+      // B. 220 fine gossamer magnetic filaments (細絲狀磁力線紋理)
+      for (let i = 0; i < 220; i++) {
+        // Cluster more densely near major plumes while still filling all 360°
+        const baseP = majorPlumes[i % majorPlumes.length];
+        const a = (i % 3 === 0) ? (rnd() * Math.PI * 2) : (baseP.ang + (rnd() - 0.5) * baseP.spread * 2.1);
+        const len = r0 + 55 + Math.pow(rnd(), 0.75) * 150;
+        const x1 = cx + Math.cos(a) * (r0 - 2), y1 = cy + Math.sin(a) * (r0 - 2);
+        const x2 = cx + Math.cos(a) * len, y2 = cy + Math.sin(a) * len;
+        const bend = (rnd() - 0.5) * 22;
+        const mx = cx + Math.cos(a) * (r0 + (len - r0) * 0.5) - Math.sin(a) * bend;
+        const my = cy + Math.sin(a) * (r0 + (len - r0) * 0.5) + Math.cos(a) * bend;
+        const lg = g.createLinearGradient(x1, y1, x2, y2);
+        const fa = 0.08 + rnd() * 0.16;
+        lg.addColorStop(0.0, `rgba(255,255,255,${(fa * 1.4).toFixed(3)})`);
+        lg.addColorStop(0.35, `rgba(215,235,255,${(fa * 0.8).toFixed(3)})`);
+        lg.addColorStop(1.0, 'rgba(148,188,230,0)');
+        g.strokeStyle = lg;
+        g.lineWidth = 0.7 + rnd() * 1.8;
+        g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo(mx, my, x2, y2); g.stroke();
+      }
+
+      // C. Subtle pinkish-rose solar prominence wisps right at the lunar limb (日珥粉紅微光)
+      for (const pa of [2.58, 2.74, -2.85]) {
+        const px = cx + Math.cos(pa) * (r0 + 2), py = cy + Math.sin(pa) * (r0 + 2);
+        const pg = g.createRadialGradient(px, py, 1, px, py, 11);
+        pg.addColorStop(0.0, 'rgba(255,190,220,0.72)');
+        pg.addColorStop(0.45, 'rgba(244,114,182,0.28)');
+        pg.addColorStop(1.0, 'rgba(244,114,182,0)');
+        g.fillStyle = pg;
+        g.beginPath(); g.arc(px, py, 11, 0, Math.PI * 2); g.fill();
+      }
+
+      // Clear inner lunar disc area cleanly so Moon stays pitch black
+      g.globalCompositeOperation = 'destination-out';
+      g.beginPath(); g.arc(cx, cy, r0 - 3, 0, Math.PI * 2); g.fill();
+      return new THREE.CanvasTexture(c);
+    })();
+    const eclipseStreamerCorona = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: streamerCoronaTex, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })
+    );
+    eclipseStreamerCorona.position.set(0, 0, -1.35);
+    eclipseStreamerCorona.renderOrder = 1;
+    eclipseStreamerCorona.scale.set(18.0, 18.0, 1);
+    eclipseGroup.add(eclipseStreamerCorona);
+
+    // 1c) Bright Totality Stars & Planets (全食瞬間浮現的幾顆亮星／行星，如金星、木星、天狼星)
+    const eclipseStarTex = (() => {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(32, 32, 0.5, 32, 32, 22);
+      grd.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      grd.addColorStop(0.22, 'rgba(224,242,254,0.85)');
+      grd.addColorStop(0.55, 'rgba(186,230,253,0.18)');
+      grd.addColorStop(1.0, 'rgba(186,230,253,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+      // Crisp 4-point star twinkle spikes
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      g.fillRect(6, 31.2, 52, 1.6);
+      g.fillRect(31.2, 6, 1.6, 52);
+      return new THREE.CanvasTexture(c);
+    })();
+    const eclipseBrightStars = [
+      // [x, y, size, color, twinkleSpeed, phase]
+      [-26,  14, 2.8, '#fff7ed', 2.4, 0.2], // Venus-like brilliant star
+      [ 32, -10, 2.4, '#e0f2fe', 3.1, 1.5], // Jupiter-like bright star
+      [-42,  -6, 1.9, '#fef3c7', 3.8, 2.7],
+      [ 19,  22, 2.1, '#ffffff', 2.9, 0.9],
+      [-14, -18, 1.7, '#dbeafe', 4.2, 3.4],
+      [ 46,  16, 2.0, '#fffbeb', 3.5, 4.1],
+      [-52,  20, 1.6, '#e0f2fe', 4.6, 5.0],
+      [  6, -24, 1.5, '#ffffff', 3.3, 1.8],
+      [-34,  26, 1.8, '#fde68a', 2.7, 2.2],
+      [ 54,  -4, 1.6, '#bae6fd', 4.0, 0.6],
+      [ 28,  28, 1.4, '#ffffff', 4.5, 3.9]
+    ].map(([sx, sy, sz, col, spd, ph]) => {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: eclipseStarTex, color: col, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })
+      );
+      sp.position.set(sx, sy, -2.5);
+      sp.scale.set(sz, sz, 1);
+      sp.renderOrder = 1;
+      sp.userData = { baseSize: sz, spd, ph };
+      eclipseGroup.add(sp);
+      return sp;
+    });
+
+    // Inject GPU Wind-Sway vertex shader into ALL tree & foliage materials (zero CPU overhead!)
+    foliageMaterials.forEach((fm) => {
+      if (!fm || !fm.mat || fm.mat.userData.windPatched) return;
+      fm.mat.userData.windPatched = true;
+      const prevCompile = fm.mat.onBeforeCompile;
+      fm.mat.onBeforeCompile = (shader, renderer) => {
+        if (prevCompile) prevCompile(shader, renderer);
+        shader.uniforms.uWindTime = windUniforms.uTime;
+        shader.uniforms.uWindAmp = windUniforms.uWind;
+        shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            if (uWindAmp > 0.001) {
+              #ifdef USE_INSTANCING
+                vec3 wTreePos = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+              #else
+                vec3 wTreePos = vec3(modelMatrix[3][0], modelMatrix[3][1], modelMatrix[3][2]);
+              #endif
+              float swayH = max(0.0, transformed.y + 0.35);
+              float gust = sin(uWindTime * 4.5 + wTreePos.x * 0.22 + wTreePos.z * 0.16) * 0.65
+                         + sin(uWindTime * 8.4 + wTreePos.x * 0.52 - wTreePos.z * 0.40) * 0.35;
+              transformed.x += uWindAmp * swayH * (0.26 + gust * 0.38);
+              transformed.z += uWindAmp * swayH * gust * 0.20;
+            }`
+          );
+      };
+    });
+
+    // 2) Bright Sun Disc (completely decoupled from scene lighting, fog & toneMapping — NEVER flickers with lightning!)
+    const eclipseSunMat = new THREE.MeshBasicMaterial({ color: '#fffbeb', side: THREE.DoubleSide, fog: false, toneMapped: false });
+    const eclipseSun = new THREE.Mesh(new THREE.CircleGeometry(3.8, 36), eclipseSunMat);
+    eclipseSun.position.set(0, 0, 0);
+    eclipseSun.renderOrder = 2;
+    eclipseGroup.add(eclipseSun);
+
+    // 3) Pitch-Black Moon Disc (completely decoupled: fog:false + toneMapped:false so it stays 100% solid pitch black!)
+    const eclipseMoonMat = new THREE.MeshBasicMaterial({ color: '#000000', side: THREE.DoubleSide, transparent: true, opacity: 1.0, depthTest: false, fog: false, toneMapped: false });
+    const eclipseMoon = new THREE.Mesh(new THREE.CircleGeometry(3.92, 36), eclipseMoonMat);
+    eclipseMoon.position.set(-8.5, 0, 0.8);
+    eclipseMoon.renderOrder = 10;
+    eclipseGroup.add(eclipseMoon);
+
+    // 4) Iconic "Diamond Ring" Starburst Flare (small tight blinding jewel core + razor-thin long diffraction spikes — never washes out the black moon!)
+    const diamondTex = (() => {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(128, 128, 1, 128, 128, 46);
+      grd.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      grd.addColorStop(0.28, 'rgba(254,249,195,0.92)');
+      grd.addColorStop(0.65, 'rgba(254,240,138,0.22)');
+      grd.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+      // 6 razor-thin long astronomical diffraction spikes
+      g.translate(128, 128);
+      for (let a = 0; a < 3; a++) {
+        g.rotate(Math.PI / 3);
+        const lg = g.createLinearGradient(-124, 0, 124, 0);
+        lg.addColorStop(0.0, 'rgba(255,255,255,0)');
+        lg.addColorStop(0.35, 'rgba(254,243,199,0.25)');
+        lg.addColorStop(0.5, 'rgba(255,255,255,1.0)');
+        lg.addColorStop(0.65, 'rgba(254,243,199,0.25)');
+        lg.addColorStop(1.0, 'rgba(255,255,255,0)');
+        g.fillStyle = lg;
+        g.fillRect(-124, -1.2, 248, 2.4);
+      }
+      return new THREE.CanvasTexture(c);
+    })();
+    const diamondRingSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: diamondTex, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+    );
+    diamondRingSprite.scale.set(16.0, 16.0, 1);
+    diamondRingSprite.position.set(3.8, 0.3, 1.5);
+    diamondRingSprite.renderOrder = 20;
+    eclipseGroup.add(diamondRingSprite);
+
+    let eclipseCycle = 0;
+    let eclipseDarkness = 0; // 0 = normal daylight, 1 = full totality darkness!
     const activeWeathers = new Set(); // Stackable active weather set: 'storm', 'tornado', 'hail'
     let stormMood = 0, lightningFlash = 0, lightningTimer = 1.2;
 
@@ -12245,6 +13355,14 @@
         const hasStorm = activeWeathers.has('storm');
         const hasTornado = activeWeathers.has('tornado');
         const hasHail = activeWeathers.has('hail');
+      const hasTsunami = activeWeathers.has('tsunami');
+      if (typeof tsunamiGroup !== 'undefined') tsunamiGroup.visible = hasTsunami;
+      const hasEclipse = activeWeathers.has('eclipse');
+      if (typeof eclipseGroup !== 'undefined') eclipseGroup.visible = hasEclipse;
+      // Solar eclipse only occurs in daytime — automatically switch to Morning if triggered at night/midnight!
+      if (hasEclipse && (currentTime === 'night' || currentTime === 'midnight')) {
+        setTime('morning');
+      }
 
         stormRain.visible = hasStorm;
         stormOvercastGroup.visible = hasStorm || hasHail || hasTornado;
@@ -12268,27 +13386,31 @@
     // =========================================================================
     // 14. 4 SEASONS, TIME OF DAY (SMOOTH INTERPOLATION), COLLAPSIBLE UI & 16 CAMERA PRESETS
     // =========================================================================
-    let currentSeason = 'spring', currentTime = 'day', isPlaying = true;
+    let currentSeason = 'spring', currentTime = 'morning', isPlaying = true;
     const SEASON_KEYS = ['spring', 'summer', 'autumn', 'winter'];
-    const TIME_KEYS = ['dawn', 'day', 'sunset', 'night', 'midnight'];
+    const TIME_KEYS = ['dawn', 'morning', 'afternoon', 'sunset', 'night', 'midnight'];
     const seasonWeights = { spring: 1, summer: 0, autumn: 0, winter: 0 };
     const targetSeasonWeights = { spring: 1, summer: 0, autumn: 0, winter: 0 };
-    const timeWeights = { dawn: 0, day: 1, sunset: 0, night: 0, midnight: 0 };
-    const targetTimeWeights = { dawn: 0, day: 1, sunset: 0, night: 0, midnight: 0 };
+    const timeWeights = { dawn: 0, morning: 1, afternoon: 0, sunset: 0, night: 0, midnight: 0 };
+    const targetTimeWeights = { dawn: 0, morning: 1, afternoon: 0, sunset: 0, night: 0, midnight: 0 };
     let snowToggleAlpha = 1;
 
     const TIME_CONFIG = {
       dawn: {
-        bg: { spring: new THREE.Color('#4a3c58'), summer: new THREE.Color('#3c4460'), autumn: new THREE.Color('#523e4e'), winter: new THREE.Color('#3b425c') },
-        hemi: 0.56, sunCol: new THREE.Color(0xffb085), sunInt: 1.55, sunPos: new THREE.Vector3(96, 30, 12), fillInt: 0.36, tokyoInt: 0.55, exp: 1.05
+        bg: { spring: new THREE.Color('#28203c'), summer: new THREE.Color('#222a44'), autumn: new THREE.Color('#302236'), winter: new THREE.Color('#1f263d') },
+        hemi: 0.36, sunCol: new THREE.Color(0xff9a76), sunInt: 1.05, sunPos: new THREE.Vector3(96, 26, 12), fillInt: 0.24, tokyoInt: 0.65, exp: 0.98
       },
-      day: {
-        bg: { spring: new THREE.Color('#c8bfb3'), summer: new THREE.Color('#bad0e8'), autumn: new THREE.Color('#d8c7b5'), winter: new THREE.Color('#cbd5e1') },
-        hemi: 0.94, sunCol: new THREE.Color(0xfff5e4), sunInt: 2.3, sunPos: new THREE.Vector3(-80, 96, 68), fillInt: 0.68, tokyoInt: 0.3, exp: 1.06
+      morning: {
+        bg: { spring: new THREE.Color('#c8d4e0'), summer: new THREE.Color('#b6d4f0'), autumn: new THREE.Color('#d4cfc4'), winter: new THREE.Color('#cbd5e1') },
+        hemi: 0.96, sunCol: new THREE.Color(0xfffdf5), sunInt: 2.85, sunPos: new THREE.Vector3(78, 86, 56), fillInt: 0.68, tokyoInt: 0.20, exp: 1.08
+      },
+      afternoon: {
+        bg: { spring: new THREE.Color('#d0c6b8'), summer: new THREE.Color('#bad0e8'), autumn: new THREE.Color('#dec8b0'), winter: new THREE.Color('#c8d2de') },
+        hemi: 0.94, sunCol: new THREE.Color(0xfff2d6), sunInt: 2.95, sunPos: new THREE.Vector3(-78, 82, 62), fillInt: 0.66, tokyoInt: 0.30, exp: 1.08
       },
       sunset: {
-        bg: { spring: new THREE.Color('#3b2322'), summer: new THREE.Color('#422424'), autumn: new THREE.Color('#4a251b'), winter: new THREE.Color('#33293a') },
-        hemi: 0.68, sunCol: new THREE.Color(0xff773d), sunInt: 2.8, sunPos: new THREE.Vector3(-92, 32, 72), fillInt: 0.42, tokyoInt: 1.6, exp: 1.04
+        bg: { spring: new THREE.Color('#2c1532'), summer: new THREE.Color('#321738'), autumn: new THREE.Color('#38182e'), winter: new THREE.Color('#241634') },
+        hemi: 0.50, sunCol: new THREE.Color(0xff6b4a), sunInt: 2.35, sunPos: new THREE.Vector3(-92, 28, 72), fillInt: 0.32, tokyoInt: 1.75, exp: 0.98
       },
       night: {
         bg: { spring: new THREE.Color('#0b0f19'), summer: new THREE.Color('#091326'), autumn: new THREE.Color('#120f1e'), winter: new THREE.Color('#0f172a') },
@@ -12299,6 +13421,7 @@
         hemi: 0.16, sunCol: new THREE.Color(0x3b82f6), sunInt: 0.24, sunPos: new THREE.Vector3(62, 68, -62), fillInt: 0.14, tokyoInt: 0.28, exp: 1.08
       }
     };
+    TIME_CONFIG.day = TIME_CONFIG.morning; // Backward-compatible alias for any legacy reference!
 
     const WEATHER_CONFIG = {
       spring: { col: new THREE.Color('#fbcfe8'), size: 0.36, opacity: 0.78, sway: 0.35, fall: 0.75 },
@@ -12323,6 +13446,248 @@
       document.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('active', b.dataset.time === mode));
     }
 
+    // Ultra-Quality GPU Per-Window Staggered Smooth Lighting Uniforms (Zero-CPU staggered window on/off across ALL landmarks, towers & residential houses!)
+    const windowStaggerUniforms = {
+      uStaggerEnable: { value: 0.0 },    // 1.0 in Ultra mode, 0.0 in Eco/Std/High
+      uWindowLitRatio: { value: 0.0 },   // Smooth continuous 0..1 fraction of windows lit (Day: 0 -> Sunset: ~0.45 -> Night: 1.0 -> Midnight: ~0.22 -> Dawn: 0.08)
+      uWindowClock: { value: 0.0 }       // Slow subtle living flicker/toggle phase
+    };
+
+    // =========================================================================
+    // ULTRA-MODE REAL-TIME PLANAR WATER REFLECTION + 360° CITY CUBE-CAMERA IBL!
+    // =========================================================================
+    // A. 360° Dynamic City CubeCamera (captures real Tokyo Tower, Rainbow Bridge, skyscrapers & window lights onto glass curtain walls!)
+    const cityCubeRT = new THREE.WebGLCubeRenderTarget(256, {
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      type: THREE.HalfFloatType
+    });
+    const cityCubeCam = new THREE.CubeCamera(0.5, 420, cityCubeRT);
+    cityCubeCam.position.set(98.0, 11.5, -30.0); // Heart of central Tokyo skyline
+    scene.add(cityCubeCam);
+
+    let cityEnvDirty = true;
+    let lastCityEnvTimeKey = '';
+    function updateCityGlassReflections() {
+      if (currentQuality !== 'ultra') return;
+      // Hide water reflection plane during cube capture to avoid feedback loop
+      const prevRefVis = waterReflectPlane.visible;
+      waterReflectPlane.visible = false;
+      cityCubeCam.update(renderer, scene);
+      waterReflectPlane.visible = prevRefVis;
+
+      const glassList = [
+        typeof glassBlueMat !== 'undefined' ? glassBlueMat : null,
+        typeof glassGreenMat !== 'undefined' ? glassGreenMat : null,
+        typeof glassTealMat !== 'undefined' ? glassTealMat : null,
+        typeof vertFinDarkMat !== 'undefined' ? vertFinDarkMat : null,
+        typeof vertFinWhiteMat !== 'undefined' ? vertFinWhiteMat : null,
+        typeof azGlassMat !== 'undefined' ? azGlassMat : null,
+        typeof cityMatWarm !== 'undefined' ? cityMatWarm : null,
+        typeof cityMatCool !== 'undefined' ? cityMatCool : null,
+        typeof sumidaWaterMat !== 'undefined' ? sumidaWaterMat : null
+      ];
+      for (let i = 0; i < glassList.length; i++) {
+        const gm = glassList[i];
+        if (!gm) continue;
+        gm.envMap = cityCubeRT.texture;
+        gm.envMapIntensity = 1.95;
+        gm.needsUpdate = true;
+      }
+      // Also share the real-time planar reflection texture onto Sumida/Arakawa/Tama rivers (zero extra render pass!)
+      if (typeof sumidaWaterMat !== 'undefined' && !sumidaWaterMat.userData.hasPlanarRef) {
+        sumidaWaterMat.userData.hasPlanarRef = true;
+        const origCompile = sumidaWaterMat.onBeforeCompile;
+        sumidaWaterMat.onBeforeCompile = (shader) => {
+          if (origCompile) origCompile(shader);
+          shader.uniforms.tRiverReflect = waterReflectUniforms.tReflect;
+          shader.uniforms.uRiverTexMat = waterReflectUniforms.uTextureMatrix;
+          shader.uniforms.uRiverRefOn = { value: 0.0 };
+          sumidaWaterMat.userData.uRiverRefOn = shader.uniforms.uRiverRefOn;
+          shader.vertexShader = 'uniform mat4 uRiverTexMat;\nvarying vec4 vRiverRefUv;\n' +
+            shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRiverRefUv = uRiverTexMat * worldPosition;');
+          shader.fragmentShader = 'uniform sampler2D tRiverReflect;\nuniform float uRiverRefOn;\nvarying vec4 vRiverRefUv;\n' +
+            shader.fragmentShader.replace(
+              '#include <dithering_fragment>',
+              `if (uRiverRefOn > 0.5) {
+                vec2 ruv = vRiverRefUv.xy / max(0.0001, vRiverRefUv.w);
+                if (ruv.x > 0.0 && ruv.x < 1.0 && ruv.y > 0.0 && ruv.y < 1.0) {
+                  vec3 rCol = texture2D(tRiverReflect, ruv).rgb;
+                  float rLum = dot(rCol, vec3(0.299, 0.587, 0.114));
+                  gl_FragColor.rgb = mix(gl_FragColor.rgb, rCol, clamp(0.32 + rLum * 0.48, 0.0, 0.72));
+                }
+              }
+              #include <dithering_fragment>`
+            );
+        };
+        sumidaWaterMat.needsUpdate = true;
+      }
+      if (typeof sumidaWaterMat !== 'undefined' && sumidaWaterMat.userData.uRiverRefOn) {
+        sumidaWaterMat.userData.uRiverRefOn.value = (currentQuality === 'ultra') ? 1.0 : 0.0;
+      }
+      cityEnvDirty = false;
+    }
+
+    // B. Real-Time Planar Water Reflection (reflects Rainbow Bridge, Tokyo Tower, Skytree, skyscrapers & fireworks on Tokyo Bay with ripple distortion!)
+    const waterReflectRT = new THREE.WebGLRenderTarget(512, 512, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat
+    });
+    const reflectCam = new THREE.PerspectiveCamera();
+    const waterReflectUniforms = {
+      tReflect: { value: waterReflectRT.texture },
+      tNormal: { value: waterNormalTex },
+      uTime: { value: 0 },
+      uOpacity: { value: 0.42 },
+      uTextureMatrix: { value: new THREE.Matrix4() }
+    };
+    const waterReflectMat = new THREE.ShaderMaterial({
+      uniforms: waterReflectUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      vertexShader: `
+        uniform mat4 uTextureMatrix;
+        varying vec4 vRefUv;
+        varying vec2 vWorldXZ;
+        void main() {
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldXZ = worldPos.xz;
+          vRefUv = uTextureMatrix * worldPos;
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D tReflect;
+        uniform sampler2D tNormal;
+        uniform float uTime;
+        uniform float uOpacity;
+        varying vec4 vRefUv;
+        varying vec2 vWorldXZ;
+        void main() {
+          // Animated dual-layer wave normal ripple distortion for realistic shimmering water reflections!
+          vec2 nUv1 = vWorldXZ * 0.045 + vec2(uTime * 0.028, uTime * 0.016);
+          vec2 nUv2 = vWorldXZ * 0.075 - vec2(uTime * 0.022, -uTime * 0.019);
+          vec2 ripple = (texture2D(tNormal, nUv1).rg + texture2D(tNormal, nUv2).rg - 1.0) * 0.032;
+          vec2 projUv = vRefUv.xy / max(0.0001, vRefUv.w) + ripple;
+          if (projUv.x < 0.0 || projUv.x > 1.0 || projUv.y < 0.0 || projUv.y > 1.0) discard;
+          vec3 col = texture2D(tReflect, projUv).rgb;
+          // Boost luminous night reflections (Rainbow Bridge, Tokyo Tower, Skytree, fireworks) slightly while keeping daytime subtle
+          float lum = dot(col, vec3(0.299, 0.587, 0.114));
+          float alpha = clamp(uOpacity * (0.55 + lum * 0.85), 0.0, 0.72);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
+    });
+    const waterReflectPlane = new THREE.Mesh(new THREE.PlaneGeometry(W, D), waterReflectMat);
+    waterReflectPlane.rotation.x = -Math.PI / 2;
+    waterReflectPlane.position.set(CENTER_X, WATER_Y + 0.028, CENTER_Z);
+    waterReflectPlane.visible = false; // Enabled automatically in Ultra mode!
+    root.add(waterReflectPlane);
+
+    const _refBiasMat = new THREE.Matrix4().set(
+      0.5, 0.0, 0.0, 0.5,
+      0.0, 0.5, 0.0, 0.5,
+      0.0, 0.0, 0.5, 0.5,
+      0.0, 0.0, 0.0, 1.0
+    );
+    const _refTarget = new THREE.Vector3();
+    let reflectFrameCounter = 0;
+
+    function renderPlanarWaterReflection() {
+      if (currentQuality !== 'ultra' || !waterReflectPlane.visible) return;
+      // Only reflect when camera is above water surface
+      if (camera.position.y <= WATER_Y + 0.25) return;
+      // Mirror camera across horizontal plane y = WATER_Y
+      reflectCam.copy(camera);
+      reflectCam.position.y = 2.0 * WATER_Y - camera.position.y;
+      reflectCam.up.set(0, -1, 0);
+      // Mirror look-at target across y = WATER_Y
+      _refTarget.copy(orbit.target);
+      _refTarget.y = 2.0 * WATER_Y - orbit.target.y;
+      reflectCam.lookAt(_refTarget);
+      reflectCam.updateMatrixWorld();
+      reflectCam.updateProjectionMatrix();
+
+      // Compute projective texture matrix
+      waterReflectUniforms.uTextureMatrix.value.copy(_refBiasMat)
+        .multiply(reflectCam.projectionMatrix)
+        .multiply(reflectCam.matrixWorldInverse);
+
+      // Render mirrored scene to waterReflectRT (hiding ocean plane & reflection plane itself)
+      const prevOceanVis = typeof oceanMesh !== 'undefined' ? oceanMesh.visible : true;
+      waterReflectPlane.visible = false;
+      if (typeof oceanMesh !== 'undefined') oceanMesh.visible = false;
+      const prevRT = renderer.getRenderTarget();
+      const prevShadow = renderer.shadowMap.enabled;
+      renderer.shadowMap.enabled = false; // Fast reflection pass without double-shadow cost!
+      renderer.setRenderTarget(waterReflectRT);
+      renderer.clear();
+      renderer.render(scene, reflectCam);
+      renderer.setRenderTarget(prevRT);
+      renderer.shadowMap.enabled = prevShadow;
+      if (typeof oceanMesh !== 'undefined') oceanMesh.visible = prevOceanVis;
+      waterReflectPlane.visible = true;
+    }
+
+    function installPerWindowStaggerShader() {
+      const patched = new Set();
+      for (let i = 0; i < nightEmissives.length; i++) {
+        const mat = nightEmissives[i].mat;
+        if (!mat || !mat.emissiveMap || patched.has(mat)) continue;
+        patched.add(mat);
+        const prevCompile = mat.onBeforeCompile;
+        mat.onBeforeCompile = (shader) => {
+          if (prevCompile) prevCompile(shader);
+          shader.uniforms.uStaggerEnable = windowStaggerUniforms.uStaggerEnable;
+          shader.uniforms.uWindowLitRatio = windowStaggerUniforms.uWindowLitRatio;
+          shader.uniforms.uWindowClock = windowStaggerUniforms.uWindowClock;
+          shader.vertexShader = 'varying vec3 vBldgWorldNormal;\n' +
+            shader.vertexShader.replace(
+              '#include <worldpos_vertex>',
+              `#include <worldpos_vertex>
+              vBldgWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+              varying vec3 vBldgWorldNormal;
+              uniform float uStaggerEnable;
+              uniform float uWindowLitRatio;
+              uniform float uWindowClock;`
+            )
+            .replace(
+              '#include <map_fragment>',
+              `#include <map_fragment>
+              // Never draw windows on flat building rooftops (+Y normal) — render as clean concrete roof!
+              if (vBldgWorldNormal.y > 0.65) {
+                diffuseColor.rgb = vec3(0.28, 0.31, 0.36);
+              }`
+            )
+            .replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+              if (vBldgWorldNormal.y > 0.65) {
+                totalEmissiveRadiance = vec3(0.0);
+              } else if (uStaggerEnable > 0.5) {
+                // Quantize UV into clean whole-office / whole-apartment blocks (never slicing individual windows into noisy speckles!)
+                vec2 winCell = floor(vEmissiveMapUv * vec2(6.0, 14.0));
+                float hWin = fract(sin(dot(winCell, vec2(127.1, 311.7))) * 43758.5453123);
+                // Smooth individual fade-in / fade-out around each window's unique threshold (no abrupt collective jump!)
+                float winOn = smoothstep(hWin - 0.06, hWin + 0.04, uWindowLitRatio);
+                // Subtle living city pulse (tiny random rooms toggling gently at night)
+                float liveRoom = smoothstep(0.92, 0.99, sin(uWindowClock * 0.65 + hWin * 62.83) * 0.5 + 0.5);
+                float finalMask = clamp(winOn * (0.85 + 0.15 * liveRoom), 0.0, 1.0);
+                totalEmissiveRadiance *= finalMask;
+              }`
+            );
+        };
+        mat.needsUpdate = true;
+      }
+    }
+
     function applyAtmosphereSmooth() {
       const wsp = seasonWeights.spring, wsu = seasonWeights.summer, wau = seasonWeights.autumn, wwi = seasonWeights.winter;
       if (typeof wildGrassMat !== 'undefined') {
@@ -12332,7 +13697,32 @@
         const gb = 0.16 * wsp + 0.13 * wsu + 0.38 * wau + 0.83 * wwi;
         wildGrassMat.color.setRGB(gr, gg, gb);
       }
-      const wDwn = timeWeights.dawn, wDay = timeWeights.day, wSun = timeWeights.sunset, wNit = timeWeights.night, wMid = timeWeights.midnight;
+      // Seasonal Rainbow Bridge Illumination Theme: Spring/Summer (Gold Towers + Emerald Cable Lights + Ocean Blue Underglow) vs Autumn/Winter (White Towers + Ruby Red Cable Lights + Mint Green Underglow)!
+      if (typeof rbTowerGlowMat !== 'undefined') {
+        const wSS = wsp + wsu; // Spring + Summer weight
+        const wAW = wau + wwi; // Autumn + Winter weight
+        // Main Tower: Gold (#fbbf24) in Spring/Summer -> Crisp White (#f8fafc) in Autumn/Winter
+        rbTowerGlowMat.emissive.setRGB(0.98 * wSS + 0.97 * wAW, 0.75 * wSS + 0.98 * wAW, 0.14 * wSS + 0.99 * wAW);
+        // Cable Bulbs: Emerald Green (#4ade80) in Spring/Summer -> Ruby Red (#ef4444) in Autumn/Winter
+        rbCableRedMat.emissive.setRGB(0.29 * wSS + 0.94 * wAW, 0.87 * wSS + 0.27 * wAW, 0.50 * wSS + 0.27 * wAW);
+        rbCableRedMat.color.setRGB(0.35 * wSS + 1.0 * wAW, 0.92 * wSS + 0.23 * wAW, 0.55 * wSS + 0.19 * wAW);
+        // Truss Underglow: Ocean Blue (#38bdf8) in Spring/Summer -> Emerald Mint (#10b981) in Autumn/Winter
+        rbTrussGreenMat.emissive.setRGB(0.22 * wSS + 0.06 * wAW, 0.74 * wSS + 0.73 * wAW, 0.97 * wSS + 0.51 * wAW);
+      }
+      // 4-Season Official Tokyo Skytree Illumination (Spring: Sakura Pink | Summer: Iki Sky Blue | Autumn: Nobori Amber-Gold | Winter: Miyabi Edo Purple!)
+      if (typeof skyIkiGlow !== 'undefined' && typeof skyMiyabiGlow !== 'undefined') {
+        const sr = 0.96 * wsp + 0.22 * wsu + 0.98 * wau + 0.66 * wwi;
+        const sg = 0.45 * wsp + 0.74 * wsu + 0.48 * wau + 0.33 * wwi;
+        const sb = 0.71 * wsp + 0.97 * wsu + 0.12 * wau + 0.97 * wwi;
+        skyIkiGlow.emissive.setRGB(sr, sg, sb);
+        skyIkiGlow.color.setRGB(sr, sg, sb);
+        skyMiyabiGlow.emissive.setRGB(sr * 0.92 + 0.08, sg * 0.85 + 0.10, sb * 0.92 + 0.08);
+        skyMiyabiGlow.color.setRGB(sr, sg, sb);
+        if (typeof skySteel !== 'undefined') skySteel.emissive.setRGB(sr * 0.6, sg * 0.6, sb * 0.6);
+        if (typeof skyTrussMat !== 'undefined') skyTrussMat.emissive.setRGB(sr * 0.75, sg * 0.75, sb * 0.75);
+      }
+      const wDwn = timeWeights.dawn, wMorn = timeWeights.morning, wAft = timeWeights.afternoon, wDay = wMorn + wAft, wSun = timeWeights.sunset, wNit = timeWeights.night, wMid = timeWeights.midnight;
+      const noonPeak = Math.min(1.0, 4.0 * wMorn * wAft); // Peaks at 1.0 right at Solar Noon between Morning & Afternoon!
 
       // 1. Blended sky dome, fog & cloud colors across 4 seasons and 5 times of day
       // Clear sunny sky blue in normal daytime; progressively overcast -> deep storm -> darkest apocalyptic grey-black as 1/2/3 extreme weathers stack!
@@ -12371,16 +13761,18 @@
         scene.fog.density = 0.00038 * (1.0 + sm * 1.15);
       }
 
-      // 2.0 Sky Dome Zenith / Horizon / Stars — calibrated for crisp clear blue daytime sky & rich Dawn/Sunset/Night!
+      // 2.0 Sky Dome Zenith / Horizon / Stars — crisp clear blue daytime, deeper indigo Dawn, and rich Purple-Crimson Sunset Glow (紫霞)!
+      // Dampen upper-sky lightning flash during solar eclipse totality so the eclipsed Sun & Diamond Ring stay crisp and steady!
+      const lfSky = lightningFlash * (1.0 - (typeof eclipseDarkness !== 'undefined' ? eclipseDarkness * 0.88 : 0.0));
       skyUniforms.uZenith.value.setRGB(
-        (0.14 * wDwn + 0.02 * wDay + 0.19 * wSun + 0.02 * wNit + 0.006 * wMid) * (1 - sm * 0.86) + 0.03 * sm + lightningFlash * 0.25,
-        (0.22 * wDwn + 0.16 * wDay + 0.14 * wSun + 0.04 * wNit + 0.012 * wMid) * (1 - sm * 0.86) + 0.04 * sm + lightningFlash * 0.28,
-        (0.46 * wDwn + 0.65 * wDay + 0.28 * wSun + 0.12 * wNit + 0.045 * wMid) * (1 - sm * 0.82) + 0.06 * sm + lightningFlash * 0.36
+        (0.06 * wDwn + 0.02 * wDay + 0.22 * wSun + 0.02 * wNit + 0.006 * wMid) * (1 - sm * 0.86) + 0.03 * sm + lfSky * 0.25,
+        (0.10 * wDwn + 0.16 * wDay + 0.07 * wSun + 0.04 * wNit + 0.012 * wMid) * (1 - sm * 0.86) + 0.04 * sm + lfSky * 0.28,
+        (0.28 * wDwn + 0.65 * wDay + 0.34 * wSun + 0.12 * wNit + 0.045 * wMid) * (1 - sm * 0.82) + 0.06 * sm + lfSky * 0.36
       );
       skyUniforms.uHorizon.value.setRGB(
-        (bgR * 0.35 + (0.94 * wDwn + 0.12 * wDay + 0.96 * wSun + 0.08 * wNit + 0.018 * wMid) * 0.65) * (1 - sm * 0.80) + 0.08 * sm + lightningFlash * 0.22,
-        (bgG * 0.35 + (0.58 * wDwn + 0.38 * wDay + 0.44 * wSun + 0.12 * wNit + 0.028 * wMid) * 0.65) * (1 - sm * 0.80) + 0.09 * sm + lightningFlash * 0.25,
-        (bgB * 0.35 + (0.52 * wDwn + 0.84 * wDay + 0.26 * wSun + 0.22 * wNit + 0.065 * wMid) * 0.65) * (1 - sm * 0.76) + 0.12 * sm + lightningFlash * 0.32
+        (bgR * 0.35 + (0.62 * wDwn + 0.12 * wDay + 0.82 * wSun + 0.08 * wNit + 0.018 * wMid) * 0.65) * (1 - sm * 0.80) + 0.08 * sm + lfSky * 0.22,
+        (bgG * 0.35 + (0.34 * wDwn + 0.38 * wDay + 0.24 * wSun + 0.12 * wNit + 0.028 * wMid) * 0.65) * (1 - sm * 0.80) + 0.09 * sm + lfSky * 0.25,
+        (bgB * 0.35 + (0.42 * wDwn + 0.84 * wDay + 0.38 * wSun + 0.22 * wNit + 0.065 * wMid) * 0.65) * (1 - sm * 0.76) + 0.12 * sm + lfSky * 0.32
       );
       skyUniforms.uGround.value.setRGB(
         (0.24 * wDwn + 0.18 * wDay + 0.22 * wSun + 0.04 * wNit + 0.01 * wMid) * (1 - sm * 0.78) + 0.05 * sm,
@@ -12401,7 +13793,7 @@
       // Dawn shows faint fading morning stars; Midnight shows brightest starry sky!
       skyUniforms.uStarInt.value = (wDwn * 0.22 + wNit + wMid * 1.75) * (1 - sm * 0.9);
       scene.environmentIntensity = (0.48 * wDwn + 0.78 * wDay + 0.56 * wSun + 0.26 * wNit + 0.11 * wMid) * (1 - sm * 0.45) * qualityEnvScale;
-      bloomPass.strength = (0.28 * wDwn + 0.15 * wDay + 0.36 * wSun + 0.48 * wNit + 0.65 * wMid + lightningFlash * 0.95) * qualityBloomScale;
+      bloomPass.strength = (0.28 * wDwn + 0.15 * wDay + 0.36 * wSun + 0.48 * wNit + 0.65 * wMid + lfSky * 0.95) * qualityBloomScale;
       stormCloudDarkMat.emissiveIntensity = 0.08 + lightningFlash * 0.85;
       stormCloudMidMat.emissiveIntensity = 0.08 + lightningFlash * 0.65;
       cloudMat.color.setRGB(
@@ -12441,7 +13833,14 @@
         tmpSunPos.normalize().multiplyScalar(132);
         if (tmpSunPos.y < 14) tmpSunPos.y = 14;
       }
+      // Apply Solar Noon Zenith Boost + Seasonal Solar Elevation (Summer high overhead, Winter lower & further south!)
+      const seasonElevY = 20.0 * wsu - 20.0 * wwi;
+      const seasonSouthZ = -14.0 * wsu + 22.0 * wwi;
+      tmpSunPos.y += noonPeak * 34.0 + seasonElevY * (wDay + wSun * 0.4 + wDwn * 0.4);
+      tmpSunPos.z += seasonSouthZ * (wDay + wSun * 0.5 + wDwn * 0.5);
       sunLight.position.copy(tmpSunPos);
+      // Extra crisp intense sunlight right at Solar Noon (Morning <-> Afternoon transition)!
+      sunLight.intensity *= (1.0 + noonPeak * 0.28);
       skyUniforms.uSunDir.value.copy(tmpSunPos).normalize();
       skyUniforms.uSunCol.value.copy(tmpSunCol);
 
@@ -12486,10 +13885,23 @@
       renderer.toneMappingExposure = tcDw.exp * wDwn + tcD.exp * wDay + tcS.exp * wSun + tcN.exp * wNit + tcM.exp * wMid;
 
       // 3. Smooth city & landmark night glow fade-in/out + Per-Window Emissive Map Switching (Sunset ~35% -> Night ~75% -> Midnight ~14%!)
+      // Continuous smooth target lit fraction across the 24h cycle for Ultra per-window staggering:
+      // Day: 0.0 | Sunset: 0.38 | Night: 0.85 | Midnight: 0.065 (sparse quiet late-night city!) | Dawn: 0.04
+      const smoothLitRatio = THREE.MathUtils.clamp(
+        0.0 * wDay + 0.38 * wSun + 0.85 * wNit + 0.065 * wMid + 0.04 * wDwn,
+        0.0, 1.0
+      );
+      windowStaggerUniforms.uWindowLitRatio.value = smoothLitRatio;
+      const isUltraStagger = (currentQuality === 'ultra');
+      windowStaggerUniforms.uStaggerEnable.value = isUltraStagger ? 1.0 : 0.0;
+
       for (let i = 0; i < nightEmissives.length; i++) {
         const item = nightEmissives[i];
         if (item.emMaps) {
-          const targetMap = (wMid >= 0.45 || wDwn >= 0.45) ? item.emMaps.midnight : (wSun >= 0.45 && wNit < 0.45 ? item.emMaps.sunset : item.emMaps.night);
+          // In Ultra mode, always keep the full night window mask so the GPU shader can smoothly stagger EVERY individual window on/off!
+          const targetMap = isUltraStagger
+            ? item.emMaps.night
+            : ((wMid >= 0.45 || wDwn >= 0.45) ? item.emMaps.midnight : (wSun >= 0.45 && wNit < 0.45 ? item.emMaps.sunset : item.emMaps.night));
           if (item.mat.emissiveMap !== targetMap) {
             item.mat.emissiveMap = targetMap;
             item.mat.needsUpdate = true;
@@ -12523,7 +13935,8 @@
     function setTimeOfDay(mode) {
       currentTime = mode;
       targetTimeWeights.dawn = mode === 'dawn' ? 1 : 0;
-      targetTimeWeights.day = mode === 'day' ? 1 : 0;
+      targetTimeWeights.morning = (mode === 'morning' || mode === 'day') ? 1 : 0;
+      targetTimeWeights.afternoon = mode === 'afternoon' ? 1 : 0;
       targetTimeWeights.sunset = mode === 'sunset' ? 1 : 0;
       targetTimeWeights.night = mode === 'night' ? 1 : 0;
       targetTimeWeights.midnight = mode === 'midnight' ? 1 : 0;
@@ -13246,6 +14659,8 @@
         qualitySunIntScale = 0.85;
         if (typeof urbanContactAoMesh !== 'undefined') urbanContactAoMesh.visible = false;
         if (typeof wildGrassMesh !== 'undefined') wildGrassMesh.visible = false;
+        if (typeof waterReflectPlane !== 'undefined') waterReflectPlane.visible = false;
+        if (typeof sumidaWaterMat !== 'undefined' && sumidaWaterMat.userData.uRiverRefOn) sumidaWaterMat.userData.uRiverRefOn.value = 0.0;
       } else if (q === 'std') {
         // 流暢模式（基礎 3D）：
         // pixelRatio 1.0，1024 柔和陰影（與高畫質共用 PCFSoftShadowMap 避免首次切換 Shader 重編譯卡頓！），60 FPS，波紋材質與輕量反光
@@ -13270,6 +14685,8 @@
         qualitySunIntScale = 1.0;
         if (typeof urbanContactAoMesh !== 'undefined') urbanContactAoMesh.visible = false;
         if (typeof wildGrassMesh !== 'undefined') wildGrassMesh.visible = false;
+        if (typeof waterReflectPlane !== 'undefined') waterReflectPlane.visible = false;
+        if (typeof sumidaWaterMat !== 'undefined' && sumidaWaterMat.userData.uRiverRefOn) sumidaWaterMat.userData.uRiverRefOn.value = 0.0;
       } else if (q === 'high') {
         // 高畫質模式：
         // pixelRatio 1.5，2048 柔和陰影（PCFSoftShadowMap），動態水波透光與柔和光暈（不開重度 AO）
@@ -13297,6 +14714,8 @@
         qualitySunIntScale = 1.0;
         if (typeof urbanContactAoMesh !== 'undefined') urbanContactAoMesh.visible = false;
         if (typeof wildGrassMesh !== 'undefined') wildGrassMesh.visible = false;
+        if (typeof waterReflectPlane !== 'undefined') waterReflectPlane.visible = false;
+        if (typeof sumidaWaterMat !== 'undefined' && sumidaWaterMat.userData.uRiverRefOn) sumidaWaterMat.userData.uRiverRefOn.value = 0.0;
       } else {
         // 極致模式（電影級寫實光影）：
         // pixelRatio 2.0，4096 PCFSoftShadowMap，UnrealBloomPass 高閾值低強度防死白，
@@ -13327,6 +14746,8 @@
         qualitySunIntScale = 1.08;
         if (typeof urbanContactAoMesh !== 'undefined') urbanContactAoMesh.visible = true;
         if (typeof wildGrassMesh !== 'undefined') wildGrassMesh.visible = true;
+        if (typeof waterReflectPlane !== 'undefined') waterReflectPlane.visible = true;
+        cityEnvDirty = true;
       }
       renderer.setPixelRatio(pr);
       composer.setPixelRatio(pr);
@@ -13336,19 +14757,25 @@
       if (typeof terrainMat !== 'undefined') {
         if (q === 'eco') {
           terrainMat.normalMap = null;
+          terrainMat.bumpMap = null;
           terrainMat.envMapIntensity = 0.15;
         } else if (q === 'std') {
           terrainMat.normalMap = terrainNormalTex;
           terrainMat.normalScale.set(0.35, 0.35);
+          terrainMat.bumpMap = null;
           terrainMat.envMapIntensity = 0.35;
         } else if (q === 'high') {
           terrainMat.normalMap = terrainNormalTex;
           terrainMat.normalScale.set(0.65, 0.65);
+          terrainMat.bumpMap = terrainBumpTex;
+          terrainMat.bumpScale = 0.24;
           terrainMat.envMapIntensity = 0.55;
         } else {
-          // Ultra: enhanced volcanic/mountain geological micro-relief & sky reflection
+          // Ultra: enhanced volcanic/mountain geological micro-relief + crisp soil/turf bump map!
           terrainMat.normalMap = terrainNormalTex;
           terrainMat.normalScale.set(0.92, 0.92);
+          terrainMat.bumpMap = terrainBumpTex;
+          terrainMat.bumpScale = 0.45;
           terrainMat.envMapIntensity = 0.72;
         }
         terrainMat.needsUpdate = true;
@@ -13678,6 +15105,29 @@
       const dt = isPlaying ? rawDt * animSpeed : 0;
       if (isPlaying) animTime += dt;
       const t = animTime;
+      windowStaggerUniforms.uWindowClock.value = t;
+      if (typeof riverNormalTex !== 'undefined') {
+        riverNormalTex.offset.y = -(t * 0.22) % 1;
+        riverNormalTex.offset.x = Math.sin(t * 0.35) * 0.04;
+      }
+      // Animate Shonan Sailboats & Yellow Banana Boats gently cruising off Katase & Shichirigahama Beaches!
+      if (typeof shonanDynamicBoats !== 'undefined') {
+        for (let bi = 0; bi < shonanDynamicBoats.length; bi++) {
+          const sb = shonanDynamicBoats[bi];
+          if (sb.type === 'sail') {
+            sb.mesh.position.y = WATER_Y + 0.02 + Math.sin(t * 1.4 + sb.phase) * 0.03;
+            sb.mesh.rotation.z = Math.sin(t * 1.1 + sb.phase) * 0.07;
+          } else if (sb.type === 'banana') {
+            const ang = t * 0.55 + sb.phase;
+            const nx = sb.cx + Math.cos(ang) * sb.rx;
+            const nz = sb.cz + Math.sin(ang) * sb.rz;
+            const dx = -Math.sin(ang) * sb.rx;
+            const dz = Math.cos(ang) * sb.rz;
+            sb.mesh.position.set(nx, WATER_Y + 0.025 + Math.sin(t * 3.2 + sb.phase) * 0.02, nz);
+            sb.mesh.rotation.y = Math.atan2(dx, dz);
+          }
+        }
+      }
 
       // 30-Second Aerial Flyover Video Recording Track (Suruga Bay -> Tokyo Bay)
       if (isRecordingFlyover) {
@@ -13809,13 +15259,18 @@
             const u = smoothstep(0.94, 1.0, sFrac);
             tDwn = 1 - u; tDay = u;
           }
+          // Split daytime smoothly into Morning (first half) & Afternoon (second half) so auto-cycle highlights ALL 6 buttons in order!
+          const aftBlend = sFrac < 0.28 ? smoothstep(0.08, 0.24, sFrac) : (sFrac > 0.90 ? 0.0 : 1.0);
+          const tMorn = tDay * (1.0 - aftBlend);
+          const tAft  = tDay * aftBlend;
           targetTimeWeights.dawn = tDwn;
-          targetTimeWeights.day = tDay;
+          targetTimeWeights.morning = tMorn;
+          targetTimeWeights.afternoon = tAft;
           targetTimeWeights.sunset = tSun;
           targetTimeWeights.night = tNit;
           targetTimeWeights.midnight = tMid;
 
-          const pairs = [['dawn', tDwn], ['day', tDay], ['sunset', tSun], ['night', tNit], ['midnight', tMid]];
+          const pairs = [['dawn', tDwn], ['morning', tMorn], ['afternoon', tAft], ['sunset', tSun], ['night', tNit], ['midnight', tMid]];
           pairs.sort((a, b) => b[1] - a[1]);
           syncTimeButtons(pairs[0][0]);
         }
@@ -14391,10 +15846,24 @@
         } // end motionFlags.underground
 
         // 7. Drifting 3D Sky Clouds, Animated Voronoi Water Caustics, Ocean Whirlpools & Steam Plumes
-        waterNormalTex.offset.x += dt * 0.016;
-        waterNormalTex.offset.y += dt * 0.011;
-        waterCausticTex.offset.x -= dt * 0.012;
-        waterCausticTex.offset.y += dt * 0.014;
+        const targetWind = activeWeathers.has('wind') ? 1.0 : 0.0;
+        windUniforms.uWind.value += (targetWind - windUniforms.uWind.value) * Math.min(1, rawDt * 2.5);
+        windUniforms.uTime.value = t;
+        const wAmp = windUniforms.uWind.value;
+        const wSpeedMul = 1.0 + wAmp * 3.8;
+        waterNormalTex.offset.x += dt * 0.016 * wSpeedMul;
+        waterNormalTex.offset.y += dt * 0.011 * wSpeedMul;
+        waterCausticTex.offset.x -= dt * 0.012 * wSpeedMul;
+        waterCausticTex.offset.y += dt * 0.014 * wSpeedMul;
+        if (typeof riverNormalTex !== 'undefined') {
+          riverNormalTex.offset.y -= dt * 0.045 * wSpeedMul;
+        }
+        const nSc = 0.36 + wAmp * 1.15;
+        waterMat.normalScale.set(nSc, nSc);
+        if (typeof sumidaWaterMat !== 'undefined') {
+          const rSc = 0.52 + wAmp * 1.25;
+          sumidaWaterMat.normalScale.set(rSc, rSc);
+        }
         oceanWhirlpools.forEach((wp) => {
           wp.outer.rotation.z += dt * wp.speed;
           wp.inner.rotation.z += dt * wp.speed * 1.45;
@@ -14478,6 +15947,127 @@
           }
 
           // C. Bouncing Hailstones
+          // E. Total Solar Eclipse Animation (36-sec cycle [2x slower!], physically accurate Circle-Circle Occlusion Area % -> brightness & Night sky!)
+          if (activeWeathers.has('eclipse') && typeof eclipseGroup !== 'undefined') {
+            eclipseCycle = (eclipseCycle + dt * 0.0275) % 1.0; // Doubled duration (~36 seconds)
+            // S-curve easing so the Moon lingers gracefully right over the Sun during 100% Totality!
+            const c = eclipseCycle - 0.5;
+            const moonX = (c * 0.45 + Math.sign(c) * Math.pow(Math.abs(c) * 2.0, 2.2) * 0.275) * 18.0;
+            const dist = Math.abs(moonX);
+            eclipseMoon.position.set(moonX, 0, 0.45);
+            eclipseGroup.lookAt(camera.position);
+
+            // Exact Geometric Circle-Circle Intersection Area % (Sun r1=3.8, Moon r2=3.92)
+            const r1 = 3.8, r2 = 3.92;
+            let occFrac = 0.0;
+            if (dist <= r2 - r1) {
+              occFrac = 1.0; // 100% Total Eclipse!
+            } else if (dist < r1 + r2) {
+              const d = dist;
+              const part1 = r1 * r1 * Math.acos(THREE.MathUtils.clamp((d * d + r1 * r1 - r2 * r2) / (2 * d * r1), -1, 1));
+              const part2 = r2 * r2 * Math.acos(THREE.MathUtils.clamp((d * d + r2 * r2 - r1 * r1) / (2 * d * r2), -1, 1));
+              const part3 = 0.5 * Math.sqrt(Math.max(0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2)));
+              occFrac = THREE.MathUtils.clamp((part1 + part2 - part3) / (Math.PI * r1 * r1), 0.0, 1.0);
+            }
+            eclipseDarkness = occFrac;
+
+            // Corona blooms vividly as occlusion nears 100%
+            eclipseCorona.material.opacity = Math.pow(occFrac, 2.0) * 0.96;
+            const corScale = 10.6 + Math.pow(occFrac, 1.5) * 3.6;
+            eclipseCorona.scale.set(corScale, corScale, 1);
+
+            // Irregular Filamentous Totality Corona: expands ONLY after 1st Diamond Ring (100% covered) and vanishes as Moon reaches 2nd Diamond Ring!
+            const totalityFrac = THREE.MathUtils.smoothstep(0.48, 0.14, dist);
+            eclipseStreamerCorona.material.opacity = totalityFrac * 0.92;
+            const streamerScale = 18.0 + totalityFrac * 26.0;
+            eclipseStreamerCorona.scale.set(streamerScale, streamerScale, 1);
+
+            // Bright totality stars twinkle into view during 100% totality and fade out at 2nd Diamond Ring
+            for (let si = 0; si < eclipseBrightStars.length; si++) {
+              const st = eclipseBrightStars[si];
+              const twk = 0.78 + 0.22 * Math.sin(t * st.userData.spd + st.userData.ph);
+              st.material.opacity = totalityFrac * twk * 0.95;
+            }
+
+            // DIAMOND RING EFFECT: compact razor-sharp diamond jewel + 6-point star spikes right at 2nd & 3rd contact!
+            const ringIntensity = Math.exp(-Math.pow((dist - 0.62) / 0.36, 2.0));
+            diamondRingSprite.material.opacity = ringIntensity * 1.1;
+            const ringSide = moonX < 0 ? 3.85 : -3.85;
+            diamondRingSprite.position.set(ringSide, 0.25, 0.95);
+            const rSc = 4.2 + ringIntensity * 7.8;
+            diamondRingSprite.scale.set(rSc, rSc, 1);
+
+            // Scale ALL scene lighting (sun + hemi + fill + IBL environment + sky ground) directly by uncovered Sun surface area % (1 - occFrac), reaching true Midnight darkness at 100% occlusion!
+            const visSunFrac = 1.0 - occFrac;
+            const skyDarkCurve = Math.pow(occFrac, 1.45);
+            sunLight.intensity *= (0.04 + 0.96 * visSunFrac);
+            hemiLight.intensity *= (0.10 + 0.90 * visSunFrac);
+            if (typeof fillLight !== 'undefined') fillLight.intensity *= (0.08 + 0.92 * visSunFrac);
+            scene.environmentIntensity *= (0.12 + 0.88 * visSunFrac);
+            if (skyDarkCurve > 0.005) {
+              // Match true Midnight sky zenith, horizon, ground & fog across ALL 4 quality presets!
+              const zenCol = new THREE.Color(0x000105);
+              const horCol = new THREE.Color(0x02040d);
+              const gndCol = new THREE.Color(0x010206);
+              skyUniforms.uZenith.value.lerp(zenCol, skyDarkCurve);
+              skyUniforms.uHorizon.value.lerp(horCol, skyDarkCurve);
+              skyUniforms.uGround.value.lerp(gndCol, skyDarkCurve);
+              scene.background.lerp(zenCol, skyDarkCurve);
+              scene.fog.color.lerp(horCol, skyDarkCurve);
+              skyUniforms.uStarInt.value = Math.max(skyUniforms.uStarInt.value, Math.pow(occFrac, 1.8));
+            }
+          } else if (eclipseDarkness > 0.001) {
+            eclipseDarkness *= Math.max(0, 1 - rawDt * 3.0);
+          }
+
+          // D. Rolling Tsunami / Mega Wave Animation: starts back at Offshore Wind Farm (z=128), clears Izu Peninsula, and SPLITS into two halves when hitting Izu Oshima Island!
+          if (activeWeathers.has('tsunami') && typeof tsunamiGroup !== 'undefined') {
+            tsunamiProgress = (tsunamiProgress + dt * 0.12) % 1.0;
+            // Start further south at offshore wind turbines (z = 128) -> surge north to Shonan / Miura coast (z = 52)
+            const waveCenterX = 80.0;
+            const waveZ = 128.0 - tsunamiProgress * 76.0;
+            const swell = Math.sin(Math.pow(tsunamiProgress, 0.78) * Math.PI);
+            const scaleY = 0.28 + swell * 1.12;
+            tsunamiGroup.position.set(waveCenterX, WATER_Y - 0.3, waveZ);
+            tsunamiGroup.scale.set(1.0, scaleY, 1.0);
+            tsunamiWaveMat.opacity = Math.min(0.92, swell * 1.45);
+            tsunamiTex.offset.y = -(t * 0.45) % 1;
+
+            // Dynamic Island Split: when wave reaches or passes Izu Oshima (~ x=54, z=100), carve a clean wake splitting the wave into Left & Right surges!
+            const oshimaX = 54.0, oshimaZ = 100.0;
+            const wArr = tsunamiWaveGeo.attributes.position.array;
+            const pastOshima = waveZ < oshimaZ + 6.0;
+            for (let vi = 0; vi < wArr.length; vi += 3) {
+              const bx = waveBasePos[vi], by = waveBasePos[vi + 1], bz = waveBasePos[vi + 2];
+              const worldX = waveCenterX + bx;
+              let splitMask = 1.0;
+              if (pastOshima) {
+                const dxO = Math.abs(worldX - oshimaX);
+                const wakeHalfW = 7.2 + Math.max(0, oshimaZ - waveZ) * 0.08;
+                if (dxO < wakeHalfW) {
+                  // Smoothly cleave the wave down to zero right behind Oshima Island!
+                  splitMask = Math.pow(Math.max(0, (dxO - wakeHalfW * 0.45) / (wakeHalfW * 0.55)), 2.0);
+                }
+              }
+              wArr[vi] = bx;
+              wArr[vi + 1] = by * splitMask;
+              wArr[vi + 2] = bz;
+            }
+            tsunamiWaveGeo.attributes.position.needsUpdate = true;
+
+            // Animate exploding white sea-spray mist along the split crests
+            const spArr = sprayGeo.attributes.position.array;
+            for (let si = 0; si < SPRAY_COUNT; si++) {
+              const m = sprayMeta[si];
+              const p = (t * m.spd + m.phase) % 6.28;
+              const worldSX = waveCenterX + m.x;
+              const inSplitGap = pastOshima && Math.abs(worldSX - oshimaX) < 7.5;
+              spArr[si * 3 + 1] = inSplitGap ? -5.0 : (m.baseY + Math.sin(p) * 1.8);
+              spArr[si * 3 + 2] = m.baseZ - (p / 6.28) * 4.5;
+            }
+            sprayGeo.attributes.position.needsUpdate = true;
+          }
+
           if (activeWeathers.has('hail')) {
             for (let i = 0; i < HAIL_COUNT; i++) {
               const h = hailData[i];
@@ -14901,6 +16491,18 @@
       if (currentQuality === 'eco') {
         renderer.render(scene, camera);
       } else {
+        if (currentQuality === 'ultra') {
+          waterReflectUniforms.uTime.value = t;
+          // Refresh 360° city glass reflection when entering Ultra or when time-of-day shifts
+          const curTk = `${Math.round((timeWeights.morning + timeWeights.afternoon)*4)}_${Math.round(timeWeights.sunset*4)}_${Math.round(timeWeights.night*4)}`;
+          if (cityEnvDirty || curTk !== lastCityEnvTimeKey) {
+            lastCityEnvTimeKey = curTk;
+            updateCityGlassReflections();
+          }
+          // Update real-time planar water reflection every 2nd frame for buttery 60 FPS!
+          reflectFrameCounter++;
+          if (reflectFrameCounter % 2 === 0) renderPlanarWaterReflection();
+        }
         composer.render();
       }
     }
@@ -14924,10 +16526,64 @@
           obj.position.x += (dx / len) * push;
           obj.position.z += (dz / len) * push;
         }
+        // Hide any filler building that still stands in open water (fixes yellow-circle water buildings!)
+        if (getTerrainHeight(obj.position.x, obj.position.z) < WATER_Y + 0.10) {
+          if (obj.parent) obj.parent.remove(obj);
+        }
       };
       for (let i = 0; i < fillerTowers.length; i++) nudgeAwayFromHighway(fillerTowers[i].obj);
     }
+    // River Corridor Clearance Pass: push any buildings overlapping Sumida, Arakawa, or Tama rivers cleanly onto the riverbank!
+    if (typeof allRiverClearanceSamples !== 'undefined' && typeof fillerTowers !== 'undefined') {
+      const nudgeAwayFromRivers = (obj) => {
+        if (!obj || !obj.position) return;
+        let bestDistSq = 99999, bestSample = null;
+        for (let s = 0; s < allRiverClearanceSamples.length; s++) {
+          const sp = allRiverClearanceSamples[s];
+          const dx = obj.position.x - sp.x, dz = obj.position.z - sp.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestDistSq) { bestDistSq = d2; bestSample = sp; }
+        }
+        const clearR = bestSample ? (bestSample.r + 1.25) : 0;
+        if (bestSample && bestDistSq < clearR * clearR) {
+          // If it's right inside the wide Sumida/Arakawa estuary mouth, hide it cleanly instead of nudging into adjacent water!
+          if (obj.position.z > -32 && obj.position.x > 105 && obj.position.x < 126) {
+            if (obj.parent) obj.parent.remove(obj);
+            return;
+          }
+          let dx = obj.position.x - bestSample.x, dz = obj.position.z - bestSample.z;
+          const len = Math.hypot(dx, dz) || 0.01;
+          const push = (clearR + 0.65) - len;
+          obj.position.x += (dx / len) * push;
+          obj.position.z += (dz / len) * push;
+        }
+      };
+      for (let i = 0; i < fillerTowers.length; i++) nudgeAwayFromRivers(fillerTowers[i].obj);
+      // Hide ANY hardcoded architectural tower in tokyoGroup that overlaps Sumida/Arakawa/Tama river channels!
+      const keepRiverObjs = new Set([rainbowBridge, odaibaGroup, shutoDeck, sumidaGroup, azabuGroup, skyGroup]);
+      tokyoGroup.children.forEach((ch) => {
+        if (!ch || !ch.position || keepRiverObjs.has(ch) || ch.isLight) return;
+        // Skip bridges, piers, and non-building groups at origin (0,0,0)
+        if (Math.abs(ch.position.x) < 1 && Math.abs(ch.position.z) < 1) return;
+        for (let s = 0; s < allRiverClearanceSamples.length; s++) {
+          const sp = allRiverClearanceSamples[s];
+          if (Math.hypot(ch.position.x - sp.x, ch.position.z - sp.z) < sp.r + 0.55) {
+            ch.visible = false;
+            break;
+          }
+        }
+      });
+      if (typeof fillerSmallGroups !== 'undefined') {
+        for (let i = 0; i < fillerSmallGroups.length; i++) {
+          const grp = fillerSmallGroups[i];
+          if (grp && grp.children) {
+            for (let c = 0; c < grp.children.length; c++) nudgeAwayFromRivers(grp.children[c]);
+          }
+        }
+      }
+    }
 
+    installPerWindowStaggerShader();
     setQualityPreset('high');
     animate();
   </script>
