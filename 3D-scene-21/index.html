@@ -15971,31 +15971,33 @@
             }
             eclipseDarkness = occFrac;
 
-            // Corona blooms vividly as occlusion nears 100%
-            eclipseCorona.material.opacity = Math.pow(occFrac, 2.0) * 0.96;
-            const corScale = 10.6 + Math.pow(occFrac, 1.5) * 3.6;
+            // 1) DIAMOND RING EFFECT: peaks cleanly at dist=0.72 BEFORE enhanced totality corona appears, and AFTER it vanishes!
+            const ringIntensity = Math.exp(-Math.pow((dist - 0.72) / 0.28, 2.0));
+            diamondRingSprite.material.opacity = Math.min(1.0, ringIntensity * 1.25);
+            const ringSide = moonX < 0 ? 3.85 : -3.85;
+            diamondRingSprite.position.set(ringSide, 0.25, 0.95);
+            const rSc = 4.5 + ringIntensity * 9.5;
+            diamondRingSprite.scale.set(rSc, rSc, 1);
+
+            // 2) Deep Totality Window (strictly AFTER 1st Diamond Ring fades & BEFORE 2nd Diamond Ring starts!)
+            const totalityFrac = THREE.MathUtils.smoothstep(0.24, 0.06, dist);
+
+            // Subtle inner corona ring normally; intensifies only during deep totality so Diamond Ring stays crisp & unmistakable!
+            eclipseCorona.material.opacity = Math.pow(occFrac, 4.0) * 0.22 + totalityFrac * 0.74;
+            const corScale = 10.2 + totalityFrac * 4.0;
             eclipseCorona.scale.set(corScale, corScale, 1);
 
-            // Irregular Filamentous Totality Corona: expands ONLY after 1st Diamond Ring (100% covered) and vanishes as Moon reaches 2nd Diamond Ring!
-            const totalityFrac = THREE.MathUtils.smoothstep(0.48, 0.14, dist);
-            eclipseStreamerCorona.material.opacity = totalityFrac * 0.92;
+            // Irregular Filamentous Totality Corona: blooms ONLY in deep totality after 1st Diamond Ring, vanishes before 2nd Diamond Ring!
+            eclipseStreamerCorona.material.opacity = totalityFrac * 0.94;
             const streamerScale = 18.0 + totalityFrac * 26.0;
             eclipseStreamerCorona.scale.set(streamerScale, streamerScale, 1);
 
-            // Bright totality stars twinkle into view during 100% totality and fade out at 2nd Diamond Ring
+            // Bright totality stars twinkle into view during deep totality and fade out before 2nd Diamond Ring
             for (let si = 0; si < eclipseBrightStars.length; si++) {
               const st = eclipseBrightStars[si];
               const twk = 0.78 + 0.22 * Math.sin(t * st.userData.spd + st.userData.ph);
               st.material.opacity = totalityFrac * twk * 0.95;
             }
-
-            // DIAMOND RING EFFECT: compact razor-sharp diamond jewel + 6-point star spikes right at 2nd & 3rd contact!
-            const ringIntensity = Math.exp(-Math.pow((dist - 0.62) / 0.36, 2.0));
-            diamondRingSprite.material.opacity = ringIntensity * 1.1;
-            const ringSide = moonX < 0 ? 3.85 : -3.85;
-            diamondRingSprite.position.set(ringSide, 0.25, 0.95);
-            const rSc = 4.2 + ringIntensity * 7.8;
-            diamondRingSprite.scale.set(rSc, rSc, 1);
 
             // Scale ALL scene lighting (sun + hemi + fill + IBL environment + sky ground) directly by uncovered Sun surface area % (1 - occFrac), reaching true Midnight darkness at 100% occlusion!
             const visSunFrac = 1.0 - occFrac;
