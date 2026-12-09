@@ -1115,6 +1115,8 @@
             <button class="btn" data-weather="eclipse" data-i18n="wxEclipse">🌑 日全食</button>
             <button class="btn" data-weather="wind" data-i18n="wxWind">💨 強風</button>
             <button class="btn" data-weather="blizzard" data-i18n="wxBlizzard">❄️ 暴雪</button>
+            <button class="btn" data-weather="quake" data-i18n="wxQuake">🌋 地震</button>
+            <button class="btn" data-weather="iceage" data-i18n="wxIceAge">🧊 明天過後</button>
         </div>
       </div>
     </div>
@@ -3460,6 +3462,8 @@
     // 9. 2.0 ANIMATED NORMAL-MAP OCEAN, RESIN LAKES, SHIP WAKES & RICH SEABED
     // =========================================================================
     const windUniforms = { uTime: { value: 0 }, uWind: { value: 0 }, uTornadoPos: { value: new THREE.Vector2(0, 0) }, uTornadoActive: { value: 0 } };
+    const quakeUniforms = { uQuakeTime: { value: 0 }, uQuakeAmp: { value: 0 } };
+    const iceAgeUniforms = { uIceAge: { value: 0 } };
     const waterMat = new THREE.MeshPhysicalMaterial({
       color: '#bfeaff',
       map: waterCausticTex,
@@ -3479,7 +3483,9 @@
     waterMat.onBeforeCompile = (shader) => {
       shader.uniforms.uWindTime = windUniforms.uTime;
       shader.uniforms.uWindAmp = windUniforms.uWind;
-      shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\n' +
+      shader.uniforms.uQuakeTime = quakeUniforms.uQuakeTime;
+      shader.uniforms.uQuakeAmp = quakeUniforms.uQuakeAmp;
+      shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform float uQuakeTime;\nuniform float uQuakeAmp;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -3488,6 +3494,13 @@
             float w2 = sin(transformed.z * 0.52 - uWindTime * 3.6 + transformed.x * 0.22) * 0.22;
             float w3 = cos((transformed.x - transformed.z) * 0.85 + uWindTime * 6.2) * 0.12;
             transformed.y += (w1 + w2 + w3) * uWindAmp;
+          }
+          if (uQuakeAmp > 0.001) {
+            float qd = length(transformed.xz - vec2(116.0, 4.0));
+            float qAtten = exp(-qd * 0.028);
+            float qRing = sin(qd * 0.72 - uQuakeTime * 9.5) * 0.95 * qAtten;
+            float qBoil = sin(transformed.x * 1.45 + uQuakeTime * 15.0) * cos(transformed.z * 1.45 - uQuakeTime * 13.0) * 0.42 * qAtten;
+            transformed.y += (qRing + qBoil) * uQuakeAmp;
           }`
         );
     };
@@ -12473,38 +12486,50 @@
     tsunamiGroup.visible = false;
     root.add(tsunamiGroup);
 
-    // Build dramatic curved C-shaped curling wave cross-section (narrowed to 106 & shifted east to x=80 so it cleanly clears Izu Peninsula!)
-    const waveWidth = 106, waveSegX = 64, waveSegC = 18;
+    // Build dramatic, turbulent, ragged C-shaped curling tsunami wave (high-res organic ridges + uneven crashing lip!)
+    const waveWidth = 106, waveSegX = 112, waveSegC = 26;
     const wavePos = [], waveBasePos = [], waveUv = [], waveIdx = [];
-    // Curling wave profile (local Z: front-to-back, local Y: height up to 11.5 units!)
+    // Curling wave profile (local Z: front-to-back, local Y: height up to 11.8 units!)
     const waveProfile = [];
     for (let j = 0; j <= waveSegC; j++) {
-      const f = j / waveSegC; // 0 = back slope, 0.72 = crest top, 1.0 = curling lip plunging forward (-Z)
+      const f = j / waveSegC; // 0 = back slope, 0.64 = crest top, 1.0 = curling lip plunging forward (-Z)
       let pz, py;
-      if (f < 0.65) {
-        const u = f / 0.65;
-        pz = 14.0 * (1.0 - u);
-        py = Math.pow(u, 1.5) * 10.2;
+      if (f < 0.64) {
+        const u = f / 0.64;
+        pz = 14.5 * (1.0 - u);
+        py = Math.pow(u, 1.48) * 10.6;
       } else {
-        const u = (f - 0.65) / 0.35; // Curling forward lip!
-        const ang = u * Math.PI * 0.92;
-        pz = -Math.sin(ang) * 3.8;
-        py = 10.2 - (1.0 - Math.cos(ang)) * 3.2;
+        const u = (f - 0.64) / 0.36; // Curling forward lip!
+        const ang = u * Math.PI * 0.96;
+        pz = -Math.sin(ang) * 4.2;
+        py = 10.6 - (1.0 - Math.cos(ang)) * 3.5;
       }
       waveProfile.push([pz, py]);
     }
     for (let ix = 0; ix <= waveSegX; ix++) {
       const ux = ix / waveSegX;
       const wx = (ux - 0.5) * waveWidth;
-      // Natural organic wave height & forward curve variation along the crest
+      // Multi-frequency organic wave height & wavy front (breaks up any ruler-straight edge!)
       const arch = Math.sin(ux * Math.PI);
-      const hMul = 0.55 + 0.55 * arch + Math.sin(ux * Math.PI * 5.0) * 0.08;
-      const zBend = -Math.sin(ux * Math.PI) * 5.5 + Math.cos(ux * Math.PI * 3.0) * 1.6;
+      const hMul = 0.48 + 0.56 * arch
+        + Math.sin(ux * Math.PI * 5.0 + 0.4) * 0.11
+        + Math.sin(ux * Math.PI * 13.0 - 0.8) * 0.065
+        + Math.cos(ux * Math.PI * 23.0) * 0.035;
+      const zBend = -Math.sin(ux * Math.PI) * 5.8
+        + Math.cos(ux * Math.PI * 3.0) * 1.9
+        + Math.sin(ux * Math.PI * 9.0) * 0.85
+        + Math.cos(ux * Math.PI * 19.0) * 0.42;
       for (let j = 0; j <= waveSegC; j++) {
+        const fj = j / waveSegC;
         const [pz, py] = waveProfile[j];
-        wavePos.push(wx, py * hMul, pz + zBend);
-        waveBasePos.push(wx, py * hMul, pz + zBend);
-        waveUv.push(ux * 10, j / waveSegC);
+        // Carved 3D surface striations & turbulent ridges along the wave face + ragged uneven lip!
+        const ridge = (Math.sin(ux * 68.0 + fj * 9.0) * 0.24 + Math.cos(ux * 115.0 - fj * 14.0) * 0.14) * Math.sin(fj * Math.PI);
+        const lipJagged = fj > 0.62 ? (Math.sin(ux * 54.0) * 0.48 + Math.cos(ux * 97.0) * 0.28) * ((fj - 0.62) / 0.38) : 0;
+        const wy = Math.max(0, py * hMul + lipJagged * 0.65 + ridge * 0.55);
+        const wz = pz + zBend + ridge * 0.75 - lipJagged * 0.55;
+        wavePos.push(wx, wy, wz);
+        waveBasePos.push(wx, wy, wz);
+        waveUv.push(ux * 6, fj);
       }
     }
     const strideW = waveSegC + 1;
@@ -12520,37 +12545,99 @@
     tsunamiWaveGeo.setIndex(waveIdx);
     tsunamiWaveGeo.computeVertexNormals();
 
-    // Deep ominous ocean-teal translucent wave body with white foam crest texture
-    const tsunamiTex = (() => {
-      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-      const g = c.getContext('2d');
-      const grd = g.createLinearGradient(0, 0, 0, 256);
-      grd.addColorStop(0.0, '#072a45');  // Deep dark ocean back
-      grd.addColorStop(0.45, '#0b5380'); // Translucent teal-blue face
-      grd.addColorStop(0.68, '#38bdf8'); // Sunlit turquoise crest
-      grd.addColorStop(0.80, '#e0f2fe'); // Churning whitecap foam
-      grd.addColorStop(1.0, '#ffffff');  // Pure white crashing lip!
-      g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
-      // Streaky foam veins
-      g.fillStyle = 'rgba(255,255,255,0.42)';
-      for (let k = 0; k < 180; k++) {
-        const fx = (Math.sin(k * 19.3) * 0.5 + 0.5) * 256;
-        const fy = 135 + (Math.cos(k * 31.7) * 0.5 + 0.5) * 120;
-        g.fillRect(fx, fy, 4 + (k % 12), 18 + (k % 26));
+    // High-Detail Emerald-Teal Ocean Wave Diffuse + EMBM Striated Water Bump Map (512x512)
+    const { tsunamiTex, tsunamiBumpTex } = (() => {
+      const S = 512;
+      const cD = document.createElement('canvas'); cD.width = S; cD.height = S;
+      const g = cD.getContext('2d');
+      const grd = g.createLinearGradient(0, 0, 0, S);
+      grd.addColorStop(0.0, '#031d33');  // Deep ominous abyssal blue-teal back
+      grd.addColorStop(0.38, '#064663'); // Rich deep ocean teal
+      grd.addColorStop(0.62, '#0b7a94'); // Translucent sunlit emerald-turquoise face
+      grd.addColorStop(0.76, '#38b2c4'); // Bright backlit curling crest
+      grd.addColorStop(1.0, '#dff6ff');  // Foamy lip base
+      g.fillStyle = grd; g.fillRect(0, 0, S, S);
+
+      // Curved/vertical water-rib striations & dark troughs along the curling face
+      for (let k = 0; k < 260; k++) {
+        const fx = ((k * 37.3) % S);
+        const fy = 40 + ((k * 53.7) % 360);
+        const w = 1.5 + (k % 5);
+        const h = 45 + (k % 95);
+        g.fillStyle = (k % 3 === 0) ? 'rgba(255,255,255,0.22)' : 'rgba(2,28,48,0.24)';
+        g.fillRect(fx, fy, w, h);
       }
-      const t = new THREE.CanvasTexture(c);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      return t;
+
+      // Irregular, ragged, high-and-low whitecap foam crest (NO straight horizontal line!)
+      for (let x = 0; x < S; x += 2) {
+        const u = x / S;
+        const foamStart = 345
+          + Math.sin(u * Math.PI * 6.0) * 34
+          + Math.sin(u * Math.PI * 14.0 + 1.1) * 20
+          + Math.cos(u * Math.PI * 28.0) * 12;
+        const fg = g.createLinearGradient(0, foamStart - 28, 0, S);
+        fg.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+        fg.addColorStop(0.28, 'rgba(224,247,255,0.65)');
+        fg.addColorStop(0.58, 'rgba(255,255,255,0.95)');
+        fg.addColorStop(1.0, 'rgba(255,255,255,1.0)');
+        g.fillStyle = fg;
+        g.fillRect(x, foamStart - 28, 3, S - (foamStart - 28));
+      }
+      // Lacy white foam veins & splash streaks trailing down the wave face
+      for (let k = 0; k < 240; k++) {
+        const fx = (Math.sin(k * 19.3) * 0.5 + 0.5) * S;
+        const fy = 220 + (Math.cos(k * 31.7) * 0.5 + 0.5) * 280;
+        g.fillStyle = `rgba(255,255,255,${(0.18 + (k % 5) * 0.1).toFixed(2)})`;
+        g.beginPath();
+        g.ellipse(fx, fy, 2 + (k % 7), 10 + (k % 28), (k % 3 - 1) * 0.18, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      // EMBM Bump Map: sharp water striations + turbulent foam relief
+      const cB = document.createElement('canvas'); cB.width = S; cB.height = S;
+      const gb = cB.getContext('2d');
+      gb.fillStyle = '#808080'; gb.fillRect(0, 0, S, S);
+      for (let k = 0; k < 420; k++) {
+        const bx = ((k * 41.7) % S);
+        const by = ((k * 67.3) % S);
+        const isLight = (k % 2 === 0);
+        gb.fillStyle = isLight ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.28)';
+        gb.fillRect(bx, by, 2 + (k % 6), 28 + (k % 85));
+      }
+      const mkTex = (cv) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+      return { tsunamiTex: mkTex(cD), tsunamiBumpTex: mkTex(cB) };
     })();
     const tsunamiWaveMat = new THREE.MeshPhysicalMaterial({
-      map: tsunamiTex, normalMap: waterNormalTex, normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.14, metalness: 0.08, clearcoat: 1.0, transparent: true, opacity: 0.90, side: THREE.DoubleSide
+      map: tsunamiTex,
+      normalMap: waterNormalTex,
+      normalScale: new THREE.Vector2(2.15, 2.15),
+      bumpMap: tsunamiBumpTex,
+      bumpScale: 0.68,
+      roughness: 0.16,
+      metalness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.85,
+      transparent: true,
+      opacity: 0.93,
+      side: THREE.DoubleSide
     });
     const tsunamiWaveMesh = new THREE.Mesh(tsunamiWaveGeo, tsunamiWaveMat);
     tsunamiWaveMesh.castShadow = true;
     tsunamiGroup.add(tsunamiWaveMesh);
 
-    // Churning White Sea Spray & Foam Mist Particles exploding along the crashing lip!
+    // Billowing White Sea Spray & Foam Mist Clouds exploding along the crashing lip (soft radial puff texture — NO square confetti!)
+    const sprayTex = (() => {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grd.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+      grd.addColorStop(0.42, 'rgba(240,249,255,0.58)');
+      grd.addColorStop(0.78, 'rgba(224,242,254,0.16)');
+      grd.addColorStop(1.0, 'rgba(224,242,254,0.0)');
+      g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    })();
     const SPRAY_COUNT = 900;
     const sprayPos = new Float32Array(SPRAY_COUNT * 3);
     const sprayMeta = [];
@@ -12558,8 +12645,8 @@
       const ux = i / SPRAY_COUNT;
       const sx = (ux - 0.5) * waveWidth;
       const arch = Math.sin(ux * Math.PI);
-      const sy = (0.55 + 0.55 * arch) * 9.5 + (Math.random() - 0.5) * 2.4;
-      const sz = -Math.sin(ux * Math.PI) * 5.5 - 2.2 + (Math.random() - 0.5) * 3.5;
+      const sy = (0.48 + 0.56 * arch + Math.sin(ux * Math.PI * 5.0 + 0.4) * 0.11) * 9.8 + (Math.random() - 0.5) * 2.8;
+      const sz = -Math.sin(ux * Math.PI) * 5.8 - 2.4 + (Math.random() - 0.5) * 4.2;
       sprayPos[i * 3] = sx; sprayPos[i * 3 + 1] = sy; sprayPos[i * 3 + 2] = sz;
       sprayMeta.push({ x: sx, baseY: sy, baseZ: sz, phase: Math.random() * 6.28, spd: 2.5 + Math.random() * 3.5 });
     }
@@ -12567,7 +12654,7 @@
     sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
     const sprayPoints = new THREE.Points(
       sprayGeo,
-      new THREE.PointsMaterial({ color: '#f8fafc', size: 1.35, transparent: true, opacity: 0.78, depthWrite: false })
+      new THREE.PointsMaterial({ map: sprayTex, color: '#ffffff', size: 3.4, transparent: true, opacity: 0.72, depthWrite: false, alphaTest: 0.02 })
     );
     tsunamiGroup.add(sprayPoints);
     let tsunamiProgress = 0;
@@ -12732,6 +12819,175 @@
 
     // Global Blizzard Snow Blanket uniform (drives Zao Snow Monsters on trees + thick snow on Mt. Fuji, terrain, buildings & landmarks!)
     const blizzardUniforms = { uBlizzard: { value: 0 } };
+    let quakeCycle = 0, quakeShakeP = 0, quakeShakeS = 0;
+    let quakeMaterialsPatched = false;
+    function ensureQuakeBuildingMaterials() {
+      if (quakeMaterialsPatched) return;
+      quakeMaterialsPatched = true;
+      const skipMats = new Set([terrainMat, waterMat, waterSideMat, sumidaWaterMat, eclipseSunMat, eclipseMoonMat]);
+      const patched = new Set();
+      root.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m || patched.has(m) || skipMats.has(m) || m.userData.windPatched || m.userData.quakePatched) continue;
+          if (m.transparent && m.opacity < 0.75) continue;
+          if (!m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.isMeshLambertMaterial) continue;
+          patched.add(m);
+          m.userData.quakePatched = true;
+          const prevCompile = m.onBeforeCompile;
+          m.onBeforeCompile = (shader, renderer) => {
+            if (prevCompile) prevCompile(shader, renderer);
+            shader.uniforms.uQuakeTime = quakeUniforms.uQuakeTime;
+            shader.uniforms.uQuakeAmp = quakeUniforms.uQuakeAmp;
+            shader.vertexShader = 'uniform float uQuakeTime;\nuniform float uQuakeAmp;\n' +
+              shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                if (uQuakeAmp > 0.001) {
+                  #ifdef USE_INSTANCING
+                    vec3 qWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+                  #else
+                    vec3 qWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+                  #endif
+                  float hFlex = pow(max(0.0, qWPos.y - 0.55) * 0.16, 1.55);
+                  float qSx = sin(uQuakeTime * 6.8 + qWPos.x * 0.09 + qWPos.z * 0.07) * 0.65
+                            + sin(uQuakeTime * 14.5 + qWPos.z * 0.16) * 0.35;
+                  float qSz = cos(uQuakeTime * 6.0 - qWPos.x * 0.08 + qWPos.z * 0.11) * 0.65
+                            + cos(uQuakeTime * 12.8 - qWPos.x * 0.14) * 0.35;
+                  transformed.x += uQuakeAmp * hFlex * qSx * 0.45;
+                  transformed.z += uQuakeAmp * hFlex * qSz * 0.45;
+                }`
+              );
+          };
+          m.needsUpdate = true;
+        }
+      });
+    }
+    // Epicenter Expanding Seismic Shockwave Rings (東京灣海底震央同心圓震波環!)
+    const quakeRingGroup = new THREE.Group();
+    quakeRingGroup.position.set(116.0, WATER_Y + 0.14, 4.0);
+    quakeRingGroup.visible = false;
+    root.add(quakeRingGroup);
+    const quakeRings = [];
+    for (let r = 0; r < 3; r++) {
+      const rm = new THREE.Mesh(
+        new THREE.RingGeometry(0.85, 1.15, 48),
+        new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false })
+      );
+      rm.rotation.x = -Math.PI / 2;
+      quakeRingGroup.add(rm);
+      quakeRings.push({ mesh: rm, phase: r / 3 });
+    }
+
+    // "The Day After Tomorrow" Dense Sea-Ice Pack (~90% ocean coverage, leaving only ~1/10 dark water leads!) + Large/Med/Small Icebergs (InstancedMesh = 2 draw calls!)
+    const iceAgeGroup = new THREE.Group();
+    iceAgeGroup.visible = false;
+    root.add(iceAgeGroup);
+    const iceSlabMat = new THREE.MeshStandardMaterial({ color: '#eef7ff', roughness: 0.44, metalness: 0.08, envMapIntensity: 1.25 });
+    const iceRidgeMat = new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.28, metalness: 0.18, envMapIntensity: 1.55 });
+    const iceRidgeGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    const iceFloeGeo = new THREE.CylinderGeometry(1.0, 1.08, 0.36, 7);
+    const floeMatrices = [], bergMatrices = [];
+    const iceDummy = new THREE.Object3D();
+    // 1) Dense interlocking flat pack-ice sheets covering ~90% of Tokyo Bay, Sagami Bay & outer sea!
+    for (let gx = X_MIN + 4; gx <= X_MAX - 4; gx += 7.8) {
+      for (let gz = Z_MIN + 4; gz <= Z_MAX - 4; gz += 7.8) {
+        const ix = gx + randRange(-2.2, 2.2), iz = gz + randRange(-2.2, 2.2);
+        if (getTerrainHeight(ix, iz) > WATER_Y - 0.15) continue;
+        // Leave ~10% narrow dark-blue ice cracks/leads
+        if (rand() < 0.10) continue;
+        const scX = randRange(3.8, 6.4), scZ = randRange(3.6, 6.2), scY = randRange(0.45, 1.05);
+        iceDummy.position.set(ix, WATER_Y + 0.06, iz);
+        iceDummy.rotation.set(randRange(-0.04, 0.04), randRange(0, 6.28), randRange(-0.04, 0.04));
+        iceDummy.scale.set(scX, scY, scZ);
+        iceDummy.updateMatrix();
+        floeMatrices.push(iceDummy.matrix.clone());
+      }
+    }
+    // 2) Large, Medium & Small Jagged Icebergs & Pressure Ridges across the frozen sea!
+    for (let i = 0; i < 145; i++) {
+      const ix = randRange(X_MIN + 6, X_MAX - 6), iz = randRange(Z_MIN + 6, Z_MAX - 6);
+      if (getTerrainHeight(ix, iz) > WATER_Y - 0.20) continue;
+      const tier = i % 10;
+      const isLarge = tier < 2;      // 20% towering glacial icebergs
+      const isMed = tier >= 2 && tier < 6; // 40% medium jagged ice ridges
+      const sx = isLarge ? randRange(4.2, 7.8) : (isMed ? randRange(2.0, 4.0) : randRange(0.8, 1.8));
+      const sy = isLarge ? randRange(2.4, 5.2) : (isMed ? randRange(0.9, 2.2) : randRange(0.35, 0.9));
+      const sz = sx * randRange(0.7, 1.15);
+      iceDummy.position.set(ix, WATER_Y + sy * 0.28, iz);
+      iceDummy.rotation.set(randRange(-0.24, 0.24), randRange(0, 6.28), randRange(-0.24, 0.24));
+      iceDummy.scale.set(sx, sy, sz);
+      iceDummy.updateMatrix();
+      bergMatrices.push(iceDummy.matrix.clone());
+    }
+    if (floeMatrices.length) {
+      const floeInst = new THREE.InstancedMesh(iceFloeGeo, iceSlabMat, floeMatrices.length);
+      floeInst.receiveShadow = true;
+      floeMatrices.forEach((m, idx) => floeInst.setMatrixAt(idx, m));
+      floeInst.instanceMatrix.needsUpdate = true;
+      iceAgeGroup.add(floeInst);
+    }
+    if (bergMatrices.length) {
+      const bergInst = new THREE.InstancedMesh(iceRidgeGeo, iceRidgeMat, bergMatrices.length);
+      bergInst.castShadow = true; bergInst.receiveShadow = true;
+      bergMatrices.forEach((m, idx) => bergInst.setMatrixAt(idx, m));
+      bergInst.instanceMatrix.needsUpdate = true;
+      iceAgeGroup.add(bergInst);
+    }
+    // 3 Iconic Frozen Tilted Large Ships trapped in the sea ice ("The Day After Tomorrow" poster centerpiece!)
+    const fHullMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.55, metalness: 0.25 });
+    const fRedHullMat = new THREE.MeshStandardMaterial({ color: '#7f3d3d', roughness: 0.65 });
+    const fDeckMat = new THREE.MeshStandardMaterial({ color: '#dbeafe', roughness: 0.45 });
+    const fBridgeMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.40 });
+    const fContMats = [
+      new THREE.MeshStandardMaterial({ color: '#93c5fd', roughness: 0.5 }),
+      new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.5 }),
+      new THREE.MeshStandardMaterial({ color: '#fca5a5', roughness: 0.5 })
+    ];
+    [
+      { x: 96,  z: 18, rotY: 0.65,  tiltZ: 0.34,  tiltX: 0.14,  sc: 1.15 },
+      { x: 118, z: 32, rotY: -0.95, tiltZ: -0.38, tiltX: -0.12, sc: 1.05 },
+      { x: 68,  z: 48, rotY: 2.10,  tiltZ: 0.30,  tiltX: -0.16, sc: 1.25 }
+    ].forEach((s) => {
+      const ship = new THREE.Group();
+      ship.position.set(s.x, WATER_Y + 0.12, s.z);
+      ship.rotation.set(s.tiltX, s.rotY, s.tiltZ);
+      ship.scale.setScalar(s.sc);
+      // Lower & upper steel hull
+      const hullBot = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.55, 6.4), fRedHullMat);
+      hullBot.position.y = 0.05;
+      const hullTop = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.72, 6.6), fHullMat);
+      hullTop.position.y = 0.62;
+      hullTop.castShadow = true;
+      // Pointed bow prow
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(1.05, 2.2, 4), fHullMat);
+      bow.rotation.x = -Math.PI / 2; bow.rotation.z = Math.PI / 4;
+      bow.position.set(0, 0.58, -4.2);
+      // Snow-crusted deck
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.14, 6.4), fDeckMat);
+      deck.position.y = 1.02;
+      // Frosted stern bridge superstructure + funnel
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.35, 1.45), fBridgeMat);
+      bridge.position.set(0, 1.65, 2.05); bridge.castShadow = true;
+      const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.95, 8), fHullMat);
+      funnel.position.set(0, 2.55, 2.35);
+      ship.add(hullBot, hullTop, bow, deck, bridge, funnel);
+      // Frosted cargo containers on deck
+      for (let ci = 0; ci < 5; ci++) {
+        const cont = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.48, 0.85), fContMats[ci % 3]);
+        cont.position.set(0, 1.32, -2.1 + ci * 0.95);
+        ship.add(cont);
+      }
+      // Crushed jagged ice chunks wedged around the tilted hull
+      for (let ic = 0; ic < 5; ic++) {
+        const chunk = new THREE.Mesh(iceRidgeGeo, ic % 2 === 0 ? iceSlabMat : iceRidgeMat);
+        chunk.position.set((ic % 2 === 0 ? 1.15 : -1.15), 0.15, -2.2 + ic * 1.15);
+        chunk.scale.set(0.85, 0.55, 1.1);
+        ship.add(chunk);
+      }
+      iceAgeGroup.add(ship);
+    });
     let blizzardMaterialsPatched = false;
     function ensureBlizzardSnowMaterials() {
       if (blizzardMaterialsPatched) return;
@@ -12752,7 +13008,8 @@
           m.onBeforeCompile = (shader, renderer) => {
             if (prevCompile) prevCompile(shader, renderer);
             shader.uniforms.uBlizzard = blizzardUniforms.uBlizzard;
-            shader.vertexShader = 'uniform float uBlizzard;\nvarying float vBlizNY;\n' +
+            shader.uniforms.uIceAge = iceAgeUniforms.uIceAge;
+            shader.vertexShader = 'uniform float uBlizzard;\nuniform float uIceAge;\nvarying float vBlizNY;\n' +
               shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
@@ -12764,15 +13021,29 @@
                 vBlizNY = bWN.y;
                 if (uBlizzard > 0.001) {
                   transformed.y += max(0.0, objectNormal.y) * ${isTerrain ? '0.08' : '0.16'} * uBlizzard;
+                }
+                if (uIceAge > 0.001) {
+                  transformed += normalize(objectNormal) * ${isTerrain ? '0.03' : '0.07'} * uIceAge;
                 }`
               );
-            shader.fragmentShader = 'uniform float uBlizzard;\nvarying float vBlizNY;\n' +
+            shader.fragmentShader = 'uniform float uBlizzard;\nuniform float uIceAge;\nvarying float vBlizNY;\n' +
               shader.fragmentShader.replace(
                 '#include <color_fragment>',
                 `#include <color_fragment>
+                if (uIceAge > 0.001) {
+                  // Thick deep-freeze glacial ice encasing walls, Tokyo Tower, Skytree & all landmarks (almost hides original colors!)
+                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.92, 0.99), uIceAge * ${isTerrain ? '0.78' : '0.88'});
+                }
                 if (uBlizzard > 0.001) {
-                  float snowMask = smoothstep(${isTerrain ? '0.08, 0.42' : '0.36, 0.68'}, vBlizNY) * uBlizzard;
-                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), snowMask * ${isTerrain ? '0.96' : '0.94'});
+                  float snowMask = smoothstep(${isTerrain ? '0.08, 0.42' : '0.36, 0.68'}, vBlizNY) * min(1.0, uBlizzard);
+                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), snowMask * ${isTerrain ? '0.98' : '0.96'});
+                }`
+              ).replace(
+                '#include <emissivemap_fragment>',
+                `#include <emissivemap_fragment>
+                if (uIceAge > 0.001) {
+                  // Dim city windows, Tokyo Tower, Skytree & bridge lights to a faint dying-power-grid glow!
+                  totalEmissiveRadiance *= (1.0 - uIceAge * 0.84);
                 }`
               );
           };
@@ -12846,7 +13117,9 @@
         shader.uniforms.uTornadoPos = windUniforms.uTornadoPos;
         shader.uniforms.uTornadoActive = windUniforms.uTornadoActive;
         shader.uniforms.uBlizzard = blizzardUniforms.uBlizzard;
-        shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform vec2 uTornadoPos;\nuniform float uTornadoActive;\nuniform float uBlizzard;\n' +
+        shader.uniforms.uQuakeTime = quakeUniforms.uQuakeTime;
+        shader.uniforms.uQuakeAmp = quakeUniforms.uQuakeAmp;
+        shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform vec2 uTornadoPos;\nuniform float uTornadoActive;\nuniform float uBlizzard;\nuniform float uQuakeTime;\nuniform float uQuakeAmp;\n' +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
@@ -12856,7 +13129,7 @@
               transformed += normalize(objectNormal) * (0.24 * lump * uBlizzard);
               transformed.y += max(0.0, objectNormal.y) * 0.14 * uBlizzard;
             }
-            if (uWindAmp > 0.001 || uTornadoActive > 0.001) {
+            if (uWindAmp > 0.001 || uTornadoActive > 0.001 || uQuakeAmp > 0.001) {
               #ifdef USE_INSTANCING
                 vec3 wTreePos = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
               #else
@@ -12868,6 +13141,12 @@
                            + sin(uWindTime * 8.4 + wTreePos.x * 0.52 - wTreePos.z * 0.40) * 0.35;
                 transformed.x += uWindAmp * swayH * (0.26 + gust * 0.38);
                 transformed.z += uWindAmp * swayH * gust * 0.20;
+              }
+              if (uQuakeAmp > 0.001) {
+                float qJitX = sin(uQuakeTime * 24.0 + wTreePos.x * 1.3 + wTreePos.z * 0.9);
+                float qJitZ = cos(uQuakeTime * 21.0 - wTreePos.x * 1.1 + wTreePos.z * 1.4);
+                transformed.x += uQuakeAmp * swayH * qJitX * 0.28;
+                transformed.z += uQuakeAmp * swayH * qJitZ * 0.28;
               }
               if (uTornadoActive > 0.001) {
                 vec2 toTorn = wTreePos.xz - uTornadoPos;
@@ -16178,21 +16457,101 @@
         } // end motionFlags.underground
 
         // 7. Drifting 3D Sky Clouds, Animated Voronoi Water Caustics, Ocean Whirlpools & Steam Plumes
-        const hasBlizzard = activeWeathers.has('blizzard');
+        const hasQuake = activeWeathers.has('quake');
+        if (hasQuake) {
+          ensureQuakeBuildingMaterials();
+          quakeCycle = (quakeCycle + rawDt) % 14.0;
+          // Realistic Seismic Sequence: 0-1.8s P-Wave (vertical jitter) -> 1.8-8.5s S-Wave Mainshock -> 8.5-11.5s Calm -> 11.5-14s Aftershock!
+          if (quakeCycle < 1.8) {
+            quakeShakeP = 0.42; quakeShakeS = 0.08;
+          } else if (quakeCycle < 8.5) {
+            const sp = (quakeCycle - 1.8) / 6.7;
+            quakeShakeP = 0.25; quakeShakeS = Math.sin(sp * Math.PI);
+          } else if (quakeCycle < 11.5) {
+            quakeShakeP = 0.05; quakeShakeS = 0.08;
+          } else {
+            const ap = (quakeCycle - 11.5) / 2.5;
+            quakeShakeP = 0.15; quakeShakeS = 0.48 * Math.sin(ap * Math.PI);
+          }
+          quakeUniforms.uQuakeAmp.value += (Math.max(quakeShakeP * 0.4, quakeShakeS) - quakeUniforms.uQuakeAmp.value) * Math.min(1, rawDt * 6.0);
+          quakeUniforms.uQuakeTime.value = t;
+          quakeRingGroup.visible = true;
+          const qAmpVis = quakeUniforms.uQuakeAmp.value;
+          quakeRings.forEach((qr) => {
+            const p = (t * 0.42 + qr.phase) % 1.0;
+            const sc = 2.0 + p * 44.0;
+            qr.mesh.scale.set(sc, sc, 1);
+            qr.mesh.material.opacity = (1.0 - p) * qAmpVis * 0.58;
+          });
+          // Violent boiling white sea spray erupting around the Tokyo Bay epicenter (116, 4)!
+          if (qAmpVis > 0.18 && typeof spawnWaterSplash === 'function') {
+            for (let qs = 0; qs < 4; qs++) {
+              const qa = Math.random() * Math.PI * 2;
+              const qr = Math.random() * 18.0;
+              const qx = 116.0 + Math.cos(qa) * qr;
+              const qz = 4.0 + Math.sin(qa) * qr;
+              if (getTerrainHeight(qx, qz) <= WATER_Y + 0.06) {
+                spawnWaterSplash(qx, qz, 1.35 + qAmpVis * 0.9);
+              }
+            }
+          }
+        } else {
+          quakeShakeP *= Math.max(0, 1 - rawDt * 5.0);
+          quakeShakeS *= Math.max(0, 1 - rawDt * 5.0);
+          quakeUniforms.uQuakeAmp.value *= Math.max(0, 1 - rawDt * 4.0);
+          quakeRingGroup.visible = false;
+        }
+        const hasIceAge = activeWeathers.has('iceage');
+        const hasBlizzard = activeWeathers.has('blizzard') || hasIceAge;
         if (hasBlizzard) ensureBlizzardSnowMaterials();
-        blizzardUniforms.uBlizzard.value += ((hasBlizzard ? 1.0 : 0.0) - blizzardUniforms.uBlizzard.value) * Math.min(1, rawDt * 1.4);
+        const targetBliz = hasIceAge ? 1.35 : (activeWeathers.has('blizzard') ? 1.0 : 0.0);
+        blizzardUniforms.uBlizzard.value += (targetBliz - blizzardUniforms.uBlizzard.value) * Math.min(1, rawDt * 1.4);
+        iceAgeUniforms.uIceAge.value += ((hasIceAge ? 1.0 : 0.0) - iceAgeUniforms.uIceAge.value) * Math.min(1, rawDt * 1.15);
+        const iceAmp = iceAgeUniforms.uIceAge.value;
+        iceAgeGroup.visible = iceAmp > 0.01;
+        if (iceAgeGroup.visible) {
+          iceAgeGroup.position.y = -(1.0 - iceAmp) * 2.2;
+        }
+        // Freeze the ENTIRE ocean, lakes & all rivers solid when "Day After Tomorrow" is active!
+        if (iceAmp > 0.005) {
+          waterMat.color.set('#bfeaff').lerp(new THREE.Color('#eef7ff'), iceAmp);
+          waterMat.roughness = 0.14 + iceAmp * 0.44;
+          waterMat.transmission = 0.52 * (1.0 - iceAmp * 0.98);
+          waterMat.clearcoat = 0.92 * (1.0 - iceAmp * 0.65);
+          waterMat.opacity = 0.80 + iceAmp * 0.19;
+          if (typeof sumidaWaterMat !== 'undefined') {
+            sumidaWaterMat.color.set('#1b6fa8').lerp(new THREE.Color('#e2f2ff'), iceAmp);
+            sumidaWaterMat.roughness = 0.09 + iceAmp * 0.46;
+            sumidaWaterMat.opacity = 0.90 + iceAmp * 0.09;
+          }
+          // Iconic "Day After Tomorrow" moody steel-blue glacial sky & freezing mist
+          skyUniforms.uZenith.value.lerp(new THREE.Color('#1e324a'), iceAmp * 0.78);
+          skyUniforms.uHorizon.value.lerp(new THREE.Color('#94aec9'), iceAmp * 0.82);
+          scene.fog.color.lerp(new THREE.Color('#b8cde0'), iceAmp * 0.82);
+        } else {
+          waterMat.color.set('#bfeaff');
+          waterMat.roughness = 0.14;
+          waterMat.transmission = 0.52;
+          waterMat.clearcoat = 0.92;
+          waterMat.opacity = 0.80;
+          if (typeof sumidaWaterMat !== 'undefined') {
+            sumidaWaterMat.color.set('#1b6fa8');
+            sumidaWaterMat.roughness = 0.09;
+            sumidaWaterMat.opacity = 0.90;
+          }
+        }
         blizzardPoints.visible = hasBlizzard;
         if (hasBlizzard) {
           blizzardShaderMat.uniforms.uTime.value = t;
         }
-        const targetWind = activeWeathers.has('wind') ? 1.0 : (hasBlizzard ? 0.45 : 0.0);
+        const targetWind = activeWeathers.has('wind') ? 1.0 : (hasIceAge ? 0.25 : (hasBlizzard ? 0.45 : 0.0));
         windUniforms.uWind.value += (targetWind - windUniforms.uWind.value) * Math.min(1, rawDt * 2.5);
         windUniforms.uTime.value = t;
         const hasTorn = activeWeathers.has('tornado') && typeof tornadoGroup !== 'undefined';
         windUniforms.uTornadoActive.value += ((hasTorn ? 1.0 : 0.0) - windUniforms.uTornadoActive.value) * Math.min(1, rawDt * 3.0);
         if (hasTorn) windUniforms.uTornadoPos.value.set(tornadoGroup.position.x, tornadoGroup.position.z);
         const wAmp = windUniforms.uWind.value;
-        const wSpeedMul = 1.0 + wAmp * 3.8;
+        const wSpeedMul = (1.0 + wAmp * 3.8) * (1.0 - iceAmp * 0.97);
         waterNormalTex.offset.x += dt * 0.016 * wSpeedMul;
         waterNormalTex.offset.y += dt * 0.011 * wSpeedMul;
         waterCausticTex.offset.x -= dt * 0.012 * wSpeedMul;
@@ -16200,10 +16559,10 @@
         if (typeof riverNormalTex !== 'undefined') {
           riverNormalTex.offset.y -= dt * 0.045 * wSpeedMul;
         }
-        const nSc = 0.36 + wAmp * 1.15;
+        const nSc = 0.36 + wAmp * 1.15 + quakeUniforms.uQuakeAmp.value * 0.72;
         waterMat.normalScale.set(nSc, nSc);
         if (typeof sumidaWaterMat !== 'undefined') {
-          const rSc = 0.52 + wAmp * 1.25;
+          const rSc = 0.52 + wAmp * 1.25 + quakeUniforms.uQuakeAmp.value * 0.85;
           sumidaWaterMat.normalScale.set(rSc, rSc);
         }
         oceanWhirlpools.forEach((wp) => {
@@ -16454,8 +16813,8 @@
             }
             hailInst.instanceMatrix.needsUpdate = true;
           }
-          // Update pooled water impact splashes & ripple rings for Storm Rain & Hail
-          const showSplashes = activeWeathers.has('storm') || activeWeathers.has('hail');
+          // Update pooled water impact splashes & ripple rings for Storm Rain, Hail & Earthquake Epicenter Boiling!
+          const showSplashes = activeWeathers.has('storm') || activeWeathers.has('hail') || activeWeathers.has('quake');
           waterSplashRings.visible = showSplashes;
           waterSplashCrowns.visible = showSplashes;
           if (showSplashes) {
@@ -16881,6 +17240,16 @@
         }
       }
 
+      // Render-only Earthquake Camera Shake (saved & immediately restored so OrbitControls & first-person rides never drift!)
+      const hasCamShake = (quakeShakeP > 0.01 || quakeShakeS > 0.01);
+      const savedCamX = camera.position.x, savedCamY = camera.position.y, savedCamZ = camera.position.z;
+      if (hasCamShake) {
+        const camDistScale = Math.min(1.6, Math.max(0.25, camera.position.length() * 0.012));
+        const sx = (Math.sin(t * 23.0) * 0.55 + Math.sin(t * 37.0) * 0.45) * quakeShakeS * 0.62 * camDistScale;
+        const sy = (Math.sin(t * 41.0) * quakeShakeP * 0.36 + Math.cos(t * 19.0) * quakeShakeS * 0.28) * camDistScale;
+        const sz = (Math.cos(t * 27.0) * 0.55 + Math.sin(t * 33.0) * 0.45) * quakeShakeS * 0.62 * camDistScale;
+        camera.position.set(savedCamX + sx, savedCamY + sy, savedCamZ + sz);
+      }
       if (currentQuality === 'eco') {
         renderer.render(scene, camera);
       } else {
@@ -16903,6 +17272,9 @@
           if (isEvenFrame) renderPlanarWaterReflection();
         }
         composer.render();
+      }
+      if (hasCamShake) {
+        camera.position.set(savedCamX, savedCamY, savedCamZ);
       }
     }
 
