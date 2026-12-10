@@ -306,19 +306,30 @@
       margin-bottom: 6px;
     }
     .section-label-row .section-label { margin-bottom: 0; }
-    .mini-batch-wrap { display: flex; gap: 4px; }
+    .mini-batch-wrap { display: flex; gap: 5px; }
     .mini-batch-btn {
-      padding: 2px 7px;
+      padding: 2px 8px;
       border-radius: 6px;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      background: rgba(30, 41, 59, 0.65);
-      color: #cbd5e1;
-      font-size: 10px;
-      font-weight: 600;
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      background: rgba(51, 65, 85, 0.85);
+      color: #f1f5f9;
+      font-size: 10.5px;
+      font-weight: 700;
       cursor: pointer;
       transition: all 0.16s ease;
     }
-    .mini-batch-btn:hover { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.6); color: #fff; }
+    .mini-batch-btn[data-batch-val="1"] {
+      border-color: rgba(56, 189, 248, 0.78);
+      background: rgba(14, 116, 144, 0.48);
+      color: #e0f2fe;
+    }
+    .mini-batch-btn[data-batch-val="0"] {
+      border-color: rgba(251, 191, 36, 0.68);
+      background: rgba(120, 53, 15, 0.42);
+      color: #fef3c7;
+    }
+    .mini-batch-btn:hover { background: rgba(56, 189, 248, 0.35); border-color: #7dd3fc; color: #fff; }
+    .mini-batch-btn[data-batch-val="0"]:hover { background: rgba(217, 119, 6, 0.48); border-color: #fcd34d; color: #fff; }
     .btn:disabled {
       opacity: 0.35;
       filter: grayscale(0.8);
@@ -1105,18 +1116,23 @@
       </div>
 
       <div>
-        <div class="section-label" data-i18n="secWeather">⚡ 特殊事件</div>
-        <div class="btn-group-4">
-          <button class="btn active" data-weather="normal" data-i18n="wxNormal">☀️ 正常</button>
+        <div class="section-label-row">
+          <div class="section-label" data-i18n="secWeather">⚡ 特殊事件</div>
+          <div class="mini-batch-wrap">
+            <button class="mini-batch-btn" data-batch-weather="1" data-batch-val="1" data-i18n="btnAllOn">全開</button>
+            <button class="mini-batch-btn" data-batch-weather="0" data-batch-val="0" data-i18n="btnAllOff">全關</button>
+          </div>
+        </div>
+        <div class="btn-group-3" style="gap:4px;">
           <button class="btn" data-weather="storm" data-i18n="wxStorm">⛈️ 大雷雨</button>
           <button class="btn" data-weather="tornado" data-i18n="wxTornado">🌪️ 龍捲風</button>
           <button class="btn" data-weather="hail" data-i18n="wxHail">🧊 冰雹</button>
-            <button class="btn" data-weather="tsunami" data-i18n="wxTsunami">🌊 海嘯巨浪</button>
-            <button class="btn" data-weather="eclipse" data-i18n="wxEclipse">🌑 日全食</button>
-            <button class="btn" data-weather="wind" data-i18n="wxWind">💨 強風</button>
-            <button class="btn" data-weather="blizzard" data-i18n="wxBlizzard">❄️ 暴雪</button>
-            <button class="btn" data-weather="quake" data-i18n="wxQuake">🌋 地震</button>
-            <button class="btn" data-weather="iceage" data-i18n="wxIceAge">🧊 明天過後</button>
+          <button class="btn" data-weather="tsunami" data-i18n="wxTsunami">🌊 海嘯巨浪</button>
+          <button class="btn" data-weather="eclipse" data-i18n="wxEclipse">🌑 日全食</button>
+          <button class="btn" data-weather="wind" data-i18n="wxWind">💨 強風</button>
+          <button class="btn" data-weather="blizzard" data-i18n="wxBlizzard">❄️ 暴雪</button>
+          <button class="btn" data-weather="quake" data-i18n="wxQuake">🌋 地震</button>
+          <button class="btn" data-weather="iceage" data-i18n="wxIceAge">🧊 明天過後</button>
         </div>
       </div>
     </div>
@@ -12880,43 +12896,126 @@
       quakeRings.push({ mesh: rm, phase: r / 3 });
     }
 
-    // "The Day After Tomorrow" Dense Sea-Ice Pack (~90% ocean coverage, leaving only ~1/10 dark water leads!) + Large/Med/Small Icebergs (InstancedMesh = 2 draw calls!)
+    // "The Day After Tomorrow" Organic Arctic Sea-Ice Pack (~90% ocean coverage) + Sculpted Craggy Glacial Icebergs (2 InstancedMeshes!)
     const iceAgeGroup = new THREE.Group();
     iceAgeGroup.visible = false;
     root.add(iceAgeGroup);
-    const iceSlabMat = new THREE.MeshStandardMaterial({ color: '#eef7ff', roughness: 0.44, metalness: 0.08, envMapIntensity: 1.25 });
-    const iceRidgeMat = new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.28, metalness: 0.18, envMapIntensity: 1.55 });
-    const iceRidgeGeo = new THREE.DodecahedronGeometry(1.0, 0);
-    const iceFloeGeo = new THREE.CylinderGeometry(1.0, 1.08, 0.36, 7);
+    // Procedural Wind-Swept Snowdrift & Glacial Ice Fracture Diffuse + Bump Maps (256x256)
+    const { iceSurfaceTex, iceBumpTex } = (() => {
+      const S = 256;
+      const cD = document.createElement('canvas'); cD.width = S; cD.height = S;
+      const g = cD.getContext('2d');
+      g.fillStyle = '#e8f4fc'; g.fillRect(0, 0, S, S);
+      // Wind-swept snowdrifts (sastrugi) & subtle glacial blue-white patches
+      for (let k = 0; k < 180; k++) {
+        const x = (Math.sin(k * 17.3) * 0.5 + 0.5) * S;
+        const y = (Math.cos(k * 29.1) * 0.5 + 0.5) * S;
+        g.fillStyle = (k % 3 === 0) ? 'rgba(186,225,250,0.34)' : 'rgba(255,255,255,0.45)';
+        g.beginPath();
+        g.ellipse(x, y, 12 + (k % 26), 4 + (k % 10), (k % 5 - 2) * 0.14, 0, Math.PI * 2);
+        g.fill();
+      }
+      // Subtle natural ice cracks
+      g.strokeStyle = 'rgba(100,158,205,0.32)';
+      g.lineWidth = 1.2;
+      for (let c = 0; c < 18; c++) {
+        let cx = ((c * 47) % S), cy = ((c * 73) % S);
+        g.beginPath(); g.moveTo(cx, cy);
+        for (let s = 0; s < 5; s++) {
+          cx += Math.sin(c * 9 + s * 3.1) * 28;
+          cy += Math.cos(c * 7 + s * 2.7) * 24;
+          g.lineTo(cx, cy);
+        }
+        g.stroke();
+      }
+      const cB = document.createElement('canvas'); cB.width = S; cB.height = S;
+      const gb = cB.getContext('2d');
+      gb.fillStyle = '#808080'; gb.fillRect(0, 0, S, S);
+      for (let k = 0; k < 260; k++) {
+        const x = (Math.sin(k * 23.7) * 0.5 + 0.5) * S;
+        const y = (Math.cos(k * 41.3) * 0.5 + 0.5) * S;
+        gb.fillStyle = (k % 2 === 0) ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.20)';
+        gb.beginPath();
+        gb.ellipse(x, y, 8 + (k % 18), 3 + (k % 8), (k % 4) * 0.2, 0, Math.PI * 2);
+        gb.fill();
+      }
+      const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t; };
+      return { iceSurfaceTex: mk(cD), iceBumpTex: mk(cB) };
+    })();
+    const iceSlabMat = new THREE.MeshStandardMaterial({ color: '#f0f8ff', map: iceSurfaceTex, bumpMap: iceBumpTex, bumpScale: 0.38, roughness: 0.52, metalness: 0.05, envMapIntensity: 1.15 });
+    const iceRidgeMat = new THREE.MeshStandardMaterial({ color: '#d4ecff', map: iceSurfaceTex, bumpMap: iceBumpTex, bumpScale: 0.45, roughness: 0.34, metalness: 0.12, envMapIntensity: 1.45, flatShading: true });
+
+    // Organic irregular 16-sided jagged pack-ice floe geometry (NO regular heptagons!)
+    const iceFloeGeo = (() => {
+      const g = new THREE.CylinderGeometry(1.0, 1.06, 0.34, 16, 1);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const r = Math.hypot(x, z);
+        if (r > 0.05) {
+          const ang = Math.atan2(z, x);
+          const jag = 0.86 + Math.sin(ang * 3.0 + 0.5) * 0.16 + Math.cos(ang * 5.0 - 0.8) * 0.10 + Math.sin(ang * 7.0) * 0.06;
+          p.setX(i, x * jag);
+          p.setZ(i, z * jag);
+        }
+        if (y > 0) p.setY(i, y + Math.sin(x * 3.5 + z * 2.8) * 0.07);
+      }
+      g.computeVertexNormals();
+      return g;
+    })();
+    // Sculpted craggy natural glacial iceberg geometry (subdivided icosahedron with sharp ridges & terraced cliffs — NO d12 dice!)
+    const iceRidgeGeo = (() => {
+      const g = new THREE.IcosahedronGeometry(1.0, 2);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const n1 = Math.sin(x * 4.2 + z * 3.1) * Math.cos(y * 3.7 - x * 2.4);
+        const n2 = Math.sin(x * 9.0 - y * 7.5 + z * 8.2) * 0.35;
+        const disp = 0.82 + n1 * 0.28 + n2 * 0.16;
+        // Taper upward into sharp jagged peaks, flatten underwater base
+        const peakTaper = y > 0 ? (1.0 - y * 0.42) : 1.05;
+        x *= disp * peakTaper;
+        z *= disp * peakTaper;
+        y = y > 0 ? (y * (0.95 + Math.abs(n1) * 0.45)) : (y * 0.45);
+        p.setXYZ(i, x, y, z);
+      }
+      g.computeVertexNormals();
+      return g;
+    })();
+
     const floeMatrices = [], bergMatrices = [];
     const iceDummy = new THREE.Object3D();
-    // 1) Dense interlocking flat pack-ice sheets covering ~90% of Tokyo Bay, Sagami Bay & outer sea!
-    for (let gx = X_MIN + 4; gx <= X_MAX - 4; gx += 7.8) {
-      for (let gz = Z_MIN + 4; gz <= Z_MAX - 4; gz += 7.8) {
-        const ix = gx + randRange(-2.2, 2.2), iz = gz + randRange(-2.2, 2.2);
-        if (getTerrainHeight(ix, iz) > WATER_Y - 0.15) continue;
-        // Leave ~10% narrow dark-blue ice cracks/leads
+    // 1) Dense interlocking organic pack-ice sheets covering ~90% of ocean (staggered Y heights to eliminate Z-fighting!)
+    let floeIdx = 0;
+    for (let gx = X_MIN + 4; gx <= X_MAX - 4; gx += 7.6) {
+      for (let gz = Z_MIN + 4; gz <= Z_MAX - 4; gz += 7.6) {
+        const ix = gx + randRange(-2.4, 2.4), iz = gz + randRange(-2.4, 2.4);
+        if (getTerrainHeight(ix, iz) > WATER_Y - 0.18) continue;
+        // Keep a clean margin around Haneda Airport runway island so floes don't clip the runway!
+        if (ix > 92 && ix < 116 && iz > -18 && iz < -1) continue;
         if (rand() < 0.10) continue;
-        const scX = randRange(3.8, 6.4), scZ = randRange(3.6, 6.2), scY = randRange(0.45, 1.05);
-        iceDummy.position.set(ix, WATER_Y + 0.06, iz);
-        iceDummy.rotation.set(randRange(-0.04, 0.04), randRange(0, 6.28), randRange(-0.04, 0.04));
+        const scX = randRange(3.6, 6.2), scZ = randRange(3.4, 6.0), scY = randRange(0.45, 0.95);
+        const yStagger = (floeIdx++ % 16) * 0.011;
+        iceDummy.position.set(ix, WATER_Y + 0.03 + yStagger, iz);
+        iceDummy.rotation.set(randRange(-0.025, 0.025), randRange(0, 6.28), randRange(-0.025, 0.025));
         iceDummy.scale.set(scX, scY, scZ);
         iceDummy.updateMatrix();
         floeMatrices.push(iceDummy.matrix.clone());
       }
     }
-    // 2) Large, Medium & Small Jagged Icebergs & Pressure Ridges across the frozen sea!
-    for (let i = 0; i < 145; i++) {
+    // 2) Natural sculpted Large, Medium & Small Jagged Glacial Icebergs!
+    for (let i = 0; i < 135; i++) {
       const ix = randRange(X_MIN + 6, X_MAX - 6), iz = randRange(Z_MIN + 6, Z_MAX - 6);
-      if (getTerrainHeight(ix, iz) > WATER_Y - 0.20) continue;
+      if (getTerrainHeight(ix, iz) > WATER_Y - 0.25) continue;
+      if (ix > 90 && ix < 118 && iz > -20 && iz < 1) continue;
       const tier = i % 10;
-      const isLarge = tier < 2;      // 20% towering glacial icebergs
-      const isMed = tier >= 2 && tier < 6; // 40% medium jagged ice ridges
-      const sx = isLarge ? randRange(4.2, 7.8) : (isMed ? randRange(2.0, 4.0) : randRange(0.8, 1.8));
-      const sy = isLarge ? randRange(2.4, 5.2) : (isMed ? randRange(0.9, 2.2) : randRange(0.35, 0.9));
-      const sz = sx * randRange(0.7, 1.15);
-      iceDummy.position.set(ix, WATER_Y + sy * 0.28, iz);
-      iceDummy.rotation.set(randRange(-0.24, 0.24), randRange(0, 6.28), randRange(-0.24, 0.24));
+      const isLarge = tier < 2;
+      const isMed = tier >= 2 && tier < 6;
+      const sx = isLarge ? randRange(3.2, 6.2) : (isMed ? randRange(1.6, 3.2) : randRange(0.7, 1.5));
+      const sy = isLarge ? randRange(2.2, 4.6) : (isMed ? randRange(0.85, 2.0) : randRange(0.35, 0.85));
+      const sz = sx * randRange(0.65, 1.15);
+      iceDummy.position.set(ix, WATER_Y + sy * 0.20, iz);
+      iceDummy.rotation.set(randRange(-0.18, 0.18), randRange(0, 6.28), randRange(-0.18, 0.18));
       iceDummy.scale.set(sx, sy, sz);
       iceDummy.updateMatrix();
       bergMatrices.push(iceDummy.matrix.clone());
@@ -12992,7 +13091,7 @@
     function ensureBlizzardSnowMaterials() {
       if (blizzardMaterialsPatched) return;
       blizzardMaterialsPatched = true;
-      const skipMats = new Set([waterMat, waterSideMat, sumidaWaterMat, eclipseSunMat, eclipseMoonMat]);
+      const skipMats = new Set([waterMat, waterSideMat, sumidaWaterMat, eclipseSunMat, eclipseMoonMat, iceSlabMat, iceRidgeMat]);
       const patched = new Set();
       root.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
@@ -13936,58 +14035,45 @@
     document.querySelectorAll('[data-lang]').forEach((b) => {
       b.addEventListener('click', () => applyLanguage(b.dataset.lang));
     });
-    document.querySelectorAll('[data-weather]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const wx = b.dataset.weather;
-        if (wx === 'normal') {
-          // Pressing "Normal" clears all special weather effects
-          activeWeathers.clear();
-          currentWeather = 'normal';
-        } else {
-          // Toggle the specific weather in the multi-selection set
-          if (activeWeathers.has(wx)) {
-            activeWeathers.delete(wx);
-          } else {
-            activeWeathers.add(wx);
-          }
-          currentWeather = activeWeathers.size > 0 ? (activeWeathers.has('storm') ? 'storm' : (activeWeathers.has('tornado') ? 'tornado' : 'hail')) : 'normal';
-        }
-
-        // Update button active states: "normal" active only when no special weather is active
-        document.querySelectorAll('[data-weather]').forEach((x) => {
-          if (x.dataset.weather === 'normal') {
-            x.classList.toggle('active', activeWeathers.size === 0);
-          } else {
-            x.classList.toggle('active', activeWeathers.has(x.dataset.weather));
-          }
-        });
-
-        // Update visual layers based on combined stack
-        const hasStorm = activeWeathers.has('storm');
-        const hasTornado = activeWeathers.has('tornado');
-        const hasHail = activeWeathers.has('hail');
+    function syncWeatherVisuals() {
+      document.querySelectorAll('[data-weather]').forEach((x) => {
+        x.classList.toggle('active', activeWeathers.has(x.dataset.weather));
+      });
+      const hasStorm = activeWeathers.has('storm');
+      const hasTornado = activeWeathers.has('tornado');
+      const hasHail = activeWeathers.has('hail');
       const hasTsunami = activeWeathers.has('tsunami');
       if (typeof tsunamiGroup !== 'undefined') tsunamiGroup.visible = hasTsunami;
       const hasEclipse = activeWeathers.has('eclipse');
       if (typeof eclipseGroup !== 'undefined') eclipseGroup.visible = hasEclipse;
-      // Solar eclipse only occurs in daytime — automatically switch to Morning if triggered at night/midnight!
-      if (hasEclipse && (currentTime === 'night' || currentTime === 'midnight')) {
-        setTime('morning');
-      }
-
-        stormRain.visible = hasStorm;
-        stormOvercastGroup.visible = hasStorm || hasHail;
-        tornadoGroup.visible = hasTornado;
-        hailInst.visible = hasHail;
-
-        if (!hasStorm) {
-          lightningGroup.visible = false;
-          lightningFlash = 0;
-          lightningFlashLight.intensity = 0;
-        } else {
-          lightningGroup.visible = true;
-          lightningTimer = 0.35; // Trigger dramatic first bolt quickly!
+      if (hasEclipse && (currentTime === 'night' || currentTime === 'midnight')) setTime('morning');
+      stormRain.visible = hasStorm;
+      stormOvercastGroup.visible = hasStorm || hasHail;
+      tornadoGroup.visible = hasTornado;
+      hailInst.visible = hasHail;
+      if (!hasStorm) { lightningFlash = 0; lightningFlashLight.intensity = 0; lightningGroup.visible = false; }
+      else { lightningGroup.visible = true; lightningTimer = 0.35; }
+    }
+    document.querySelectorAll('[data-batch-weather]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const turnOn = b.dataset.batchWeather === '1';
+        activeWeathers.clear();
+        if (turnOn) {
+          document.querySelectorAll('[data-weather]').forEach((x) => {
+            if (x.dataset.weather && x.dataset.weather !== 'normal') activeWeathers.add(x.dataset.weather);
+          });
         }
+        currentWeather = activeWeathers.size > 0 ? 'storm' : 'normal';
+        syncWeatherVisuals();
+      });
+    });
+    document.querySelectorAll('[data-weather]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const wx = b.dataset.weather;
+        if (activeWeathers.has(wx)) activeWeathers.delete(wx);
+        else activeWeathers.add(wx);
+        currentWeather = activeWeathers.size > 0 ? (activeWeathers.has('storm') ? 'storm' : (activeWeathers.has('tornado') ? 'tornado' : 'hail')) : 'normal';
+        syncWeatherVisuals();
       });
     });
     const urlLang = new URLSearchParams(window.location.search).get('lang');
@@ -17316,7 +17402,8 @@
         const wp = new THREE.Vector3();
         const instMat = new THREE.Matrix4();
         const hideMat = new THREE.Matrix4().makeScale(0, 0, 0);
-        const isInsideZozo = (o) => { let p = o; while (p) { if (p === zozoGroup) return true; p = p.parent; } return false; };
+        const protectedGroups = new Set([zozoGroup, typeof rainbowBridge !== 'undefined' ? rainbowBridge : null, typeof shutoDeck !== 'undefined' ? shutoDeck : null, typeof odaibaGroup !== 'undefined' ? odaibaGroup : null, typeof sumidaGroup !== 'undefined' ? sumidaGroup : null]);
+        const isInsideZozo = (o) => { let p = o; while (p) { if (protectedGroups.has(p)) return true; p = p.parent; } return false; };
         root.traverse((obj) => {
           if (!obj.isMesh || obj === terrainMesh || isInsideZozo(obj)) return;
           if (obj.material === waterMat || obj.material === waterSideMat || obj.material === sumidaWaterMat) return;
