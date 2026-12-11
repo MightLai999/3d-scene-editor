@@ -974,12 +974,16 @@
     <div class="landmark-toast-title" id="landmark-toast-title"></div>
     <div class="landmark-toast-desc" id="landmark-toast-desc"></div>
   </div>
-  <div class="cockpit-hud" id="cockpit-hud">
+  <div class="cockpit-hud" id="cockpit-hud" style="z-index: 9999;">
     <button class="hud-nav-btn" id="btn-prev-ride" title="上一個載具">◀</button>
     <span id="cockpit-title-text">👨‍✈️ 巨無霸 747 機長視角</span>
     <span class="hud-badge" id="cockpit-phase-text">羽田 ⇄ 成田 巡航中</span>
     <button class="hud-nav-btn" id="btn-next-ride" title="下一個載具">▶</button>
-    <button class="hud-exit-btn" id="btn-exit-cockpit" data-i18n="exitCockpit">✕ 退出第一人稱 (ESC)</button>
+    <button class="hud-exit-btn" id="btn-exit-cockpit" data-i18n="exitCockpit" style="background: linear-gradient(135deg,#ef4444,#dc2626); border-color: #fca5a5; color: #fff; font-weight: 700;">✕ 退出第一人稱 / 重設視角 (ESC)</button>
+  </div>
+  <div id="low-gpu-banner" style="display:none; position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:9998; background:rgba(15,23,42,0.92); border:1px solid rgba(251,191,36,0.75); color:#fef3c7; padding:7px 14px; border-radius:999px; font-size:12px; font-weight:600; box-shadow:0 6px 20px rgba(0,0,0,0.45); backdrop-filter:blur(8px); align-items:center; gap:10px;">
+    <span>⚡ 偵測到低效能環境，已自動切換省電模式</span>
+    <button onclick="this.parentElement.style.display='none'" style="background:none; border:none; color:#fcd34d; cursor:pointer; font-size:13px; font-weight:700; padding:0 2px;">✕</button>
   </div>
 
   <div class="record-hud" id="record-hud">
@@ -14950,9 +14954,10 @@
     const btnBayLoopCam = document.getElementById('btn-bay-loop-cam');
     if (btnBayLoopCam) btnBayLoopCam.addEventListener('click', () => enterFollowView('bayLoopDrive'));
     const btnExitCockpit = document.getElementById('btn-exit-cockpit');
-    const cockpitEyeLocal = new THREE.Vector3(0, 0.48, 1.65);
-    const cockpitLookLocal = new THREE.Vector3(0, -0.35, 18.0);
-    const cockpitUpLocal = new THREE.Vector3(0, 1.48, 1.65);
+    // Positioned cleanly ahead & above the 747 white nosecone so camera NEVER clips inside the fuselage (prevents white screen!)
+    const cockpitEyeLocal = new THREE.Vector3(0, 0.56, 2.38);
+    const cockpitLookLocal = new THREE.Vector3(0, -0.35, 20.0);
+    const cockpitUpLocal = new THREE.Vector3(0, 1.56, 2.38);
     const passEyeLocal = new THREE.Vector3(-0.28, 0.08, -0.05);       // Right-side passenger window (-X = Starboard/Right)
     const passLookLocal = new THREE.Vector3(-14.0, -5.8, 1.5);        // Looking out right window down toward ground & wing
     const passLeftEyeLocal = new THREE.Vector3(0.28, 0.08, -0.05);    // Left-side passenger window (+X = Port/Left)
@@ -16989,6 +16994,7 @@
 
       // First-Person Follow Cameras (Jumbo Jet Captain View OR Tokaido Shinkansen Driver View!)
       if (followCamMode === 'cockpit' && jumboJet.visible) {
+        if (camera.near !== 0.25) { camera.near = 0.25; camera.updateProjectionMatrix(); }
         jumboJet.updateMatrixWorld(true);
         cockpitEyeWorld.copy(cockpitEyeLocal);
         jumboJet.localToWorld(cockpitEyeWorld);
@@ -17583,7 +17589,28 @@
     }
 
     installPerWindowStaggerShader();
-    setQualityPreset('high');
+    // GPU Performance Auto-Detection via WEBGL_debug_renderer_info (SwiftShader / llvmpipe / low-end iGPU -> auto Eco mode!)
+    const isLowPerfGPU = (() => {
+      try {
+        const gl = renderer.getContext();
+        const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+        const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+        return /SwiftShader|llvmpipe|Software|Microsoft Basic Render|Mesa OffScreen|Intel.*HD Graphics [2345]|Intel.*UHD Graphics 6[01]0|Mali-4|Adreno \(TM\) [34]/i.test(rStr);
+      } catch (e) { return false; }
+    })();
+    if (isLowPerfGPU) {
+      setQualityPreset('eco');
+      if (typeof showBgBuildings !== 'undefined') {
+        showBgBuildings = false;
+        if (typeof applyBgBuildingVisibility === 'function') applyBgBuildingVisibility();
+        const bgBtn = document.getElementById('btn-toggle-bg-buildings');
+        if (bgBtn) bgBtn.classList.remove('active');
+      }
+      const lowBanner = document.getElementById('low-gpu-banner');
+      if (lowBanner) lowBanner.style.display = 'flex';
+    } else {
+      setQualityPreset('high');
+    }
     animate();
   </script>
 </body>
