@@ -1346,14 +1346,18 @@
       envTex.dispose();
     })();
 
-    // 2.0 Atmospheric Gradient Sky Dome + Solar Halo + Starry Night Shader
+    // 2.0 Atmospheric Gradient Sky Dome + Photorealistic fBm Cloud Layer + Solar Halo + Starry Night Shader
     const skyUniforms = {
       uZenith: { value: new THREE.Color('#3b82f6') },
       uHorizon: { value: new THREE.Color('#d8e8f6') },
       uGround: { value: new THREE.Color('#7c6a58') },
       uSunDir: { value: new THREE.Vector3(-0.6, 0.65, 0.45).normalize() },
       uSunCol: { value: new THREE.Color('#fff5e0') },
-      uStarInt: { value: 0.0 }
+      uStarInt: { value: 0.0 },
+      uCloudTime: { value: 0.0 },
+      uCloudCov: { value: 0.46 },   // 0.46 = natural stratocumulus, 0.86 = dense storm overcast!
+      uCloudDark: { value: 0.0 },   // 0.0 = sunlit white/gold clouds, 1.0 = brooding dark rainclouds!
+      uCloudOn: { value: 1.0 }      // Enabled on High & Ultra, 0 on Eco/Std
     };
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(1280, 32, 20),
@@ -1376,11 +1380,37 @@
           uniform vec3 uSunDir;
           uniform vec3 uSunCol;
           uniform float uStarInt;
+          uniform float uCloudTime;
+          uniform float uCloudCov;
+          uniform float uCloudDark;
+          uniform float uCloudOn;
           varying vec3 vDir;
           float hash31(vec3 p) {
             p = fract(p * 0.1031);
             p += dot(p, p.yzx + 33.33);
             return fract((p.x + p.y) * p.z);
+          }
+          float hash21(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+          }
+          float vnoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = hash21(i), b = hash21(i + vec2(1.0, 0.0));
+            float c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+          }
+          float fbm(vec2 p) {
+            float v = 0.0, a = 0.52;
+            mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+            for (int i = 0; i < 5; i++) {
+              v += a * vnoise(p);
+              p = rot * p * 2.04 + vec2(1.7, 9.2);
+              a *= 0.50;
+            }
+            return v;
           }
           void main() {
             vec3 d = normalize(vDir);
@@ -1396,6 +1426,38 @@
               if (s > 0.994) {
                 col += vec3(0.85, 0.92, 1.0) * uStarInt * smoothstep(0.08, 0.35, h) * ((s - 0.994) / 0.006);
               }
+            }
+            // Photorealistic Volumetric-Lit Wind-Stretched Stratocumulus Sky-Dome Clouds (High & Ultra)
+            if (uCloudOn > 0.5 && h > 0.01) {
+              // Perspective projection onto curved cloud deck + natural wind-stretched stratocumulus aspect
+              vec2 cuv = (d.xz / (h + 0.115)) * vec2(0.85, 1.65);
+              vec2 wind = vec2(-uCloudTime * 0.020, uCloudTime * 0.005);
+              // Domain-warped wispy cloud density
+              float wWarp = fbm(cuv * 0.85 + wind * 0.7);
+              float nBase = fbm(cuv + wind + vec2(wWarp * 0.65, -wWarp * 0.35));
+              float nFine = fbm(cuv * 2.75 + wind * 1.6 + vec2(nBase * 0.9));
+              float rawC = nBase * 0.64 + nFine * 0.36;
+
+              // Directional sun self-shadowing: sample density one step toward sun for true 3D lit tops & dark undersides!
+              vec2 sunStep = normalize(uSunDir.xz + vec2(0.001)) * 0.22;
+              float nSun = fbm(cuv + wind + sunStep + vec2(wWarp * 0.65, -wWarp * 0.35));
+              float litDiff = clamp((rawC - nSun) * 2.6 + 0.48, 0.0, 1.0);
+
+              float thresh = 1.0 - uCloudCov;
+              float cMask = smoothstep(thresh - 0.12, thresh + 0.22, rawC);
+              // Crisp wispy feathered cloud edges + smooth horizon atmospheric blend
+              float horFade = smoothstep(0.01, 0.18, h);
+              cMask *= horFade * (1.0 - uStarInt * 0.58);
+
+              float dayLum = clamp(dot(uHorizon, vec3(0.3, 0.5, 0.2)) * 1.42, 0.07, 1.05);
+              // High-contrast photographic cloud palette: crisp bright cream-white sunlit rims vs deep slate-blue cloud bellies!
+              vec3 litCol = mix(mix(vec3(0.98, 0.99, 1.0), uSunCol, 0.28), vec3(0.46, 0.52, 0.60), uCloudDark) * dayLum;
+              vec3 shdCol = mix(vec3(0.24, 0.31, 0.42), vec3(0.09, 0.13, 0.19), uCloudDark) * dayLum;
+              // Thin-edge silver lining near sun
+              litCol += uSunCol * pow(sunDot, 10.0) * (1.0 - uCloudDark * 0.65) * 0.42;
+              float shade = clamp(litDiff * 0.68 + smoothstep(0.35, 0.80, nFine) * 0.32 - cMask * 0.22, 0.0, 1.0);
+              vec3 cloudCol = mix(shdCol, litCol, shade);
+              col = mix(col, cloudCol, clamp(cMask * 0.95, 0.0, 0.96));
             }
             gl_FragColor = vec4(col, 1.0);
           }
@@ -13392,6 +13454,53 @@
     stormRain.frustumCulled = false;
     root.add(stormRain);
 
+    // Camera-Local Fine Foreground Rain Curtain (ensures immersive dense rain right in front of the lens at ANY zoom or altitude!)
+    const CAM_RAIN_COUNT = 520;
+    const camRainPos = new Float32Array(CAM_RAIN_COUNT * 6);
+    const camRainTail = new Float32Array(CAM_RAIN_COUNT * 2);
+    const camRainSpd = new Float32Array(CAM_RAIN_COUNT * 2);
+    for (let i = 0; i < CAM_RAIN_COUNT; i++) {
+      const rx = randRange(-14, 14), ry = randRange(-8, 10), rz = randRange(-14, 14);
+      const len = randRange(0.45, 0.95), spd = randRange(24, 34);
+      const b = i * 6;
+      camRainPos[b] = rx; camRainPos[b + 1] = ry; camRainPos[b + 2] = rz;
+      camRainPos[b + 3] = rx; camRainPos[b + 4] = ry; camRainPos[b + 5] = rz;
+      camRainTail[i * 2] = 0.0; camRainTail[i * 2 + 1] = len;
+      camRainSpd[i * 2] = spd; camRainSpd[i * 2 + 1] = spd;
+    }
+    const camRainGeo = new THREE.BufferGeometry();
+    camRainGeo.setAttribute('position', new THREE.BufferAttribute(camRainPos, 3));
+    camRainGeo.setAttribute('aTail', new THREE.BufferAttribute(camRainTail, 1));
+    camRainGeo.setAttribute('aSpd', new THREE.BufferAttribute(camRainSpd, 1));
+    const camRainMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uWind: windUniforms.uWind },
+      vertexShader: `
+        attribute float aTail;
+        attribute float aSpd;
+        uniform float uTime, uWind;
+        void main() {
+          vec3 p = position;
+          p.y = -8.0 + mod(p.y + 8.0 - uTime * aSpd, 18.0);
+          p.x = -14.0 + mod(p.x + 14.0 - uTime * (4.0 + uWind * 14.0), 28.0);
+          if (aTail > 0.0) {
+            p.x -= (0.18 + uWind * 0.72) * aTail;
+            p.y -= aTail;
+          }
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: `
+        void main() { gl_FragColor = vec4(0.78, 0.88, 0.98, 0.34); }
+      `,
+      transparent: true,
+      depthWrite: false
+    });
+    const camRainLines = new THREE.LineSegments(camRainGeo, camRainMat);
+    camRainLines.visible = false;
+    camRainLines.frustumCulled = false;
+    camera.add(camRainLines);
+    scene.add(camera);
+
     const lightningGroup = new THREE.Group();
     root.add(lightningGroup);
     const lightningFlashLight = new THREE.PointLight(0x93c5fd, 0, 160);
@@ -14251,10 +14360,10 @@
       vertexShader: `
         uniform mat4 uTextureMatrix;
         varying vec4 vRefUv;
-        varying vec2 vWorldXZ;
+        varying vec3 vWorldPos;
         void main() {
           vec4 worldPos = modelMatrix * vec4(position, 1.0);
-          vWorldXZ = worldPos.xz;
+          vWorldPos = worldPos.xyz;
           vRefUv = uTextureMatrix * worldPos;
           gl_Position = projectionMatrix * viewMatrix * worldPos;
         }
@@ -14265,18 +14374,32 @@
         uniform float uTime;
         uniform float uOpacity;
         varying vec4 vRefUv;
-        varying vec2 vWorldXZ;
+        varying vec3 vWorldPos;
         void main() {
-          // Animated dual-layer wave normal ripple distortion for realistic shimmering water reflections!
-          vec2 nUv1 = vWorldXZ * 0.045 + vec2(uTime * 0.028, uTime * 0.016);
-          vec2 nUv2 = vWorldXZ * 0.075 - vec2(uTime * 0.022, -uTime * 0.019);
-          vec2 ripple = (texture2D(tNormal, nUv1).rg + texture2D(tNormal, nUv2).rg - 1.0) * 0.032;
-          vec2 projUv = vRefUv.xy / max(0.0001, vRefUv.w) + ripple;
+          // 3-layer counter-scrolling high-frequency harbor wave normals (breaks reflections into shimmering painterly ribbons!)
+          vec2 xz = vWorldPos.xz;
+          vec3 n1 = texture2D(tNormal, xz * 0.068 + vec2(uTime * 0.032, uTime * 0.018)).rgb * 2.0 - 1.0;
+          vec3 n2 = texture2D(tNormal, xz * 0.165 - vec2(uTime * 0.026, -uTime * 0.024)).rgb * 2.0 - 1.0;
+          vec3 n3 = texture2D(tNormal, xz * 0.340 + vec2(-uTime * 0.019, uTime * 0.035)).rgb * 2.0 - 1.0;
+          vec3 wNorm = normalize(vec3((n1.x * 0.45 + n2.x * 0.35 + n3.x * 0.25) * 0.55, 1.0, (n1.y * 0.45 + n2.y * 0.35 + n3.y * 0.25) * 0.55));
+
+          // Anisotropic-like reflection UV distortion: stretches city lights & skyline across fine horizontal ripples!
+          vec2 rippleUv = vec2(wNorm.x * 0.052, wNorm.z * 0.105);
+          vec2 projUv = vRefUv.xy / max(0.0001, vRefUv.w) + rippleUv;
           if (projUv.x < 0.0 || projUv.x > 1.0 || projUv.y < 0.0 || projUv.y > 1.0) discard;
+
           vec3 col = texture2D(tReflect, projUv).rgb;
-          // Boost luminous night reflections (Rainbow Bridge, Tokyo Tower, Skytree, fireworks) slightly while keeping daytime subtle
+          // Physical Schlick Fresnel: grazing angles reflect vividly, steep downward angles reveal deep dark harbor water!
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float ndotv = max(dot(wNorm, viewDir), 0.0);
+          float fresnel = 0.16 + 0.84 * pow(1.0 - ndotv, 3.2);
+
+          // Subtle crisp specular glints on fine wave crests
           float lum = dot(col, vec3(0.299, 0.587, 0.114));
-          float alpha = clamp(uOpacity * (0.55 + lum * 0.85), 0.0, 0.72);
+          float glint = pow(max(0.0, n2.x * n3.y + 0.35), 7.0) * (0.28 + lum * 0.65);
+          col += vec3(0.75, 0.88, 1.0) * glint * 0.32;
+
+          float alpha = clamp(uOpacity * fresnel * (0.72 + lum * 0.95), 0.0, 0.88);
           gl_FragColor = vec4(col, alpha);
         }
       `
@@ -15403,14 +15526,18 @@
         bloomPass.strength = 0.18;
         bloomPass.radius = 0.50;
         qualityBloomScale = 0.85;
-        qualityWaterTransBase = 0.52;
+        qualityWaterTransBase = 0.18;
+        waterMat.map = null;
+        waterMat.color.set('#143c59');
         waterMat.normalMap = waterNormalTex;
-        waterMat.roughness = 0.14;
-        waterMat.metalness = 0.08;
-        waterMat.clearcoat = 0.92;
-        waterMat.clearcoatRoughness = 0.08;
-        waterMat.transmission = 0.52;
-        waterMat.opacity = 0.80;
+        waterNormalTex.repeat.set(34, 28);
+        waterMat.roughness = 0.11;
+        waterMat.metalness = 0.14;
+        waterMat.clearcoat = 0.96;
+        waterMat.clearcoatRoughness = 0.07;
+        waterMat.envMapIntensity = 1.75;
+        waterMat.transmission = 0.18;
+        waterMat.opacity = 0.92;
         qualityEnvScale = 0.98;
         qualityHemiBoost = 1.0;
         qualitySunIntScale = 1.0;
@@ -15421,7 +15548,7 @@
       } else {
         // 極致模式（電影級寫實光影）：
         // pixelRatio 2.0，4096 PCFSoftShadowMap，UnrealBloomPass 高閾值低強度防死白，
-        // 密集建築底部接觸陰影 (urbanContactAoMesh)，動態波紋法線與天空晚霞反射，夜間暖色窗燈自發光層次
+        // 密集建築底部接觸陰影 (urbanContactAoMesh)，3層細碎波紋法線＋菲涅耳平面倒影
         pr = Math.min(window.devicePixelRatio, 2.0);
         targetFps = 60;
         renderer.shadowMap.enabled = true;
@@ -15433,16 +15560,19 @@
         bloomPass.strength = 0.22;
         bloomPass.radius = 0.65;
         qualityBloomScale = 1.15;
-        qualityWaterTransBase = 0.62;
+        qualityWaterTransBase = 0.10;
+        waterMat.map = null;
+        waterMat.color.set('#0a2234');
         waterMat.normalMap = waterNormalTex;
-        waterMat.roughness = 0.06;
-        waterMat.metalness = 0.12;
+        waterNormalTex.repeat.set(44, 36);
+        waterMat.roughness = 0.05;
+        waterMat.metalness = 0.18;
         waterMat.clearcoat = 1.0;
-        waterMat.clearcoatRoughness = 0.04;
+        waterMat.clearcoatRoughness = 0.03;
         waterMat.ior = 1.333;
-        waterMat.envMapIntensity = 1.65;
-        waterMat.transmission = 0.62;
-        waterMat.opacity = 0.78;
+        waterMat.envMapIntensity = 2.05;
+        waterMat.transmission = 0.10;
+        waterMat.opacity = 0.95;
         qualityEnvScale = 1.25;
         qualityHemiBoost = 1.0;
         qualitySunIntScale = 1.08;
@@ -16604,12 +16734,16 @@
           iceAgeGroup.position.y = -(1.0 - iceAmp) * 2.2;
         }
         // Freeze the ENTIRE ocean, lakes & all rivers solid when "Day After Tomorrow" is active!
+        const baseWaterHex = (currentQuality === 'ultra') ? '#0a2234' : ((currentQuality === 'high') ? '#143c59' : '#bfeaff');
+        const baseWaterRough = (currentQuality === 'ultra') ? 0.05 : ((currentQuality === 'high') ? 0.11 : 0.14);
+        const baseWaterTrans = (currentQuality === 'ultra') ? 0.10 : ((currentQuality === 'high') ? 0.18 : 0.52);
+        const baseWaterOp = (currentQuality === 'ultra') ? 0.95 : ((currentQuality === 'high') ? 0.92 : 0.80);
         if (iceAmp > 0.005) {
-          waterMat.color.set('#bfeaff').lerp(new THREE.Color('#eef7ff'), iceAmp);
-          waterMat.roughness = 0.14 + iceAmp * 0.44;
-          waterMat.transmission = 0.52 * (1.0 - iceAmp * 0.98);
-          waterMat.clearcoat = 0.92 * (1.0 - iceAmp * 0.65);
-          waterMat.opacity = 0.80 + iceAmp * 0.19;
+          waterMat.color.set(baseWaterHex).lerp(new THREE.Color('#eef7ff'), iceAmp);
+          waterMat.roughness = baseWaterRough + iceAmp * 0.48;
+          waterMat.transmission = baseWaterTrans * (1.0 - iceAmp * 0.98);
+          waterMat.clearcoat = 0.96 * (1.0 - iceAmp * 0.65);
+          waterMat.opacity = baseWaterOp + iceAmp * (0.99 - baseWaterOp);
           if (typeof sumidaWaterMat !== 'undefined') {
             sumidaWaterMat.color.set('#1b6fa8').lerp(new THREE.Color('#e2f2ff'), iceAmp);
             sumidaWaterMat.roughness = 0.09 + iceAmp * 0.46;
@@ -16620,11 +16754,11 @@
           skyUniforms.uHorizon.value.lerp(new THREE.Color('#94aec9'), iceAmp * 0.82);
           scene.fog.color.lerp(new THREE.Color('#b8cde0'), iceAmp * 0.82);
         } else {
-          waterMat.color.set('#bfeaff');
-          waterMat.roughness = 0.14;
-          waterMat.transmission = 0.52;
-          waterMat.clearcoat = 0.92;
-          waterMat.opacity = 0.80;
+          waterMat.color.set(baseWaterHex);
+          waterMat.roughness = baseWaterRough;
+          waterMat.transmission = baseWaterTrans;
+          waterMat.clearcoat = (currentQuality === 'ultra') ? 1.0 : 0.96;
+          waterMat.opacity = baseWaterOp;
           if (typeof sumidaWaterMat !== 'undefined') {
             sumidaWaterMat.color.set('#1b6fa8');
             sumidaWaterMat.roughness = 0.09;
@@ -16662,6 +16796,26 @@
           const pulse = 1 + Math.sin(t * 1.3 + wp.phase) * 0.04;
           wp.outer.scale.setScalar(pulse);
         });
+        // Update photorealistic fBm Sky-Dome Clouds & Rain-Mist Aerial Perspective (High & Ultra)
+        const useSkyClouds = (currentQuality === 'high' || currentQuality === 'ultra');
+        skyUniforms.uCloudOn.value = useSkyClouds ? 1.0 : 0.0;
+        // Hide old 3D cartoon cloud puffs in High/Ultra so the photorealistic volumetric sky-dome clouds shine cleanly!
+        if (typeof skyClouds !== 'undefined') {
+          for (let ci = 0; ci < skyClouds.length; ci++) skyClouds[ci].group.visible = !useSkyClouds && motionFlags.clouds;
+        }
+        if (useSkyClouds) {
+          const isStormySky = activeWeathers.has('storm') || activeWeathers.has('hail') || activeWeathers.has('blizzard') || activeWeathers.has('iceage');
+          skyUniforms.uCloudTime.value += dt * (1.0 + wAmp * 3.2);
+          const tgtCov = isStormySky ? 0.86 : 0.46;
+          const tgtDark = (activeWeathers.has('storm') || activeWeathers.has('hail')) ? 0.92 : (activeWeathers.has('blizzard') || activeWeathers.has('iceage') ? 0.55 : 0.0);
+          skyUniforms.uCloudCov.value += (tgtCov - skyUniforms.uCloudCov.value) * Math.min(1, rawDt * 1.8);
+          skyUniforms.uCloudDark.value += (tgtDark - skyUniforms.uCloudDark.value) * Math.min(1, rawDt * 1.8);
+          // Atmospheric rain-mist aerial perspective (softens distant Mt. Fuji & ridges into layered misty silhouettes!)
+          if (scene.fog && scene.fog.isFogExp2) {
+            const tgtFogD = activeWeathers.has('storm') ? 0.0038 : (activeWeathers.has('blizzard') || activeWeathers.has('iceage') ? 0.0034 : 0.00145);
+            scene.fog.density += (tgtFogD - scene.fog.density) * Math.min(1, rawDt * 2.0);
+          }
+        }
         if (motionFlags.clouds) {
           skyClouds.forEach((cl) => {
             cl.group.position.x -= dt * cl.speed * (1.0 + wAmp * 3.4 + (activeWeathers.size > 0 ? 0.8 : 0.0));
@@ -16683,6 +16837,10 @@
           stormMood += (targetStormMood - stormMood) * Math.min(1, rawDt * 2.4);
 
           // A. Thunderstorm & Heavy Rain (GPU Vertex Shader) & Lightning
+          if (typeof camRainLines !== 'undefined') {
+            camRainLines.visible = activeWeathers.has('storm') && (currentQuality === 'high' || currentQuality === 'ultra');
+            if (camRainLines.visible) camRainMat.uniforms.uTime.value = t;
+          }
           if (activeWeathers.has('storm')) {
             rainShaderMat.uniforms.uTime.value = t;
             // Lightweight water splash spawner (3 impacts/frame on ocean & rivers — zero 1400-particle CPU loop!)
