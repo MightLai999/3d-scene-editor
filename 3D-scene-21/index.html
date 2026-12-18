@@ -1128,14 +1128,17 @@
           </div>
         </div>
         <div class="btn-group-3" style="gap:4px;">
+          <button class="btn" data-weather="fog" data-i18n="wxFog">🌫️ 濃霧</button>
+          <button class="btn" data-weather="drizzle" data-i18n="wxDrizzle">🌦️ 細雨</button>
           <button class="btn" data-weather="storm" data-i18n="wxStorm">⛈️ 大雷雨</button>
-          <button class="btn" data-weather="tornado" data-i18n="wxTornado">🌪️ 龍捲風</button>
-          <button class="btn" data-weather="hail" data-i18n="wxHail">🧊 冰雹</button>
-          <button class="btn" data-weather="tsunami" data-i18n="wxTsunami">🌊 海嘯巨浪</button>
-          <button class="btn" data-weather="eclipse" data-i18n="wxEclipse">🌑 日全食</button>
           <button class="btn" data-weather="wind" data-i18n="wxWind">💨 強風</button>
+          <button class="btn" data-weather="hail" data-i18n="wxHail">🧊 冰雹</button>
           <button class="btn" data-weather="blizzard" data-i18n="wxBlizzard">❄️ 暴雪</button>
+          <button class="btn" data-weather="eclipse" data-i18n="wxEclipse">🌑 日全食</button>
+          <button class="btn" data-weather="tornado" data-i18n="wxTornado">🌪️ 龍捲風</button>
           <button class="btn" data-weather="quake" data-i18n="wxQuake">🌋 地震</button>
+          <button class="btn" data-weather="tsunami" data-i18n="wxTsunami">🌊 海嘯巨浪</button>
+          <button class="btn" data-weather="drought" data-i18n="wxDrought">🔥 酷暑乾旱</button>
           <button class="btn" data-weather="iceage" data-i18n="wxIceAge">🧊 明天過後</button>
         </div>
       </div>
@@ -1357,7 +1360,11 @@
       uCloudTime: { value: 0.0 },
       uCloudCov: { value: 0.46 },   // 0.46 = natural stratocumulus, 0.86 = dense storm overcast!
       uCloudDark: { value: 0.0 },   // 0.0 = sunlit white/gold clouds, 1.0 = brooding dark rainclouds!
-      uCloudOn: { value: 1.0 }      // Enabled on High & Ultra, 0 on Eco/Std
+      uCloudOn: { value: 1.0 },     // Enabled on High & Ultra, 0 on Eco/Std
+      uFogGlow: { value: 0.0 },     // Warm pearlescent horizon mist glow during Harbor Fog!
+      uDroughtSun: { value: 0.0 },  // Blazing overhead scorching sun flare during Extreme Drought!
+      uTornDir: { value: new THREE.Vector3(0, 0.2, -1) },
+      uTornOn: { value: 0.0 }       // Localized brooding green-slate supercell sky patch ONLY above Tornado!
     };
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(1280, 32, 20),
@@ -1384,6 +1391,10 @@
           uniform float uCloudCov;
           uniform float uCloudDark;
           uniform float uCloudOn;
+          uniform float uFogGlow;
+          uniform float uDroughtSun;
+          uniform vec3 uTornDir;
+          uniform float uTornOn;
           varying vec3 vDir;
           float hash31(vec3 p) {
             p = fract(p * 0.1031);
@@ -1420,6 +1431,18 @@
               : mix(uHorizon, uGround, pow(clamp(-h, 0.0, 1.0), 0.45));
             float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
             col += uSunCol * (pow(sunDot, 22.0) * 0.28 + pow(sunDot, 260.0) * 0.75);
+            if (uDroughtSun > 0.01 && uStarInt < 0.5) {
+              // Blazing scorching overhead sun & dazzling golden-white solar glare (烈日當頭!)
+              float dayVis = 1.0 - uStarInt * 1.8;
+              col += vec3(1.0, 0.96, 0.84) * (pow(sunDot, 10.0) * 0.38 + pow(sunDot, 90.0) * 1.15 + pow(sunDot, 320.0) * 1.6) * uDroughtSun * max(0.0, dayVis);
+            }
+            // Bright luminous horizon band ("下亮上暗" photographic sky contrast + warm Mie mist glow in Dense Fog!)
+            if (h > -0.02 && h < 0.35) {
+              float horBand = exp(-abs(h - 0.03) * 14.0) * (1.0 - uStarInt * 0.85);
+              float dayL = clamp(dot(uHorizon, vec3(0.3, 0.5, 0.2)) * 1.4, 0.05, 1.0);
+              vec3 bandCol = mix(vec3(0.95, 0.96, 0.98), vec3(0.96, 0.88, 0.80), uFogGlow * 0.75 + pow(sunDot, 3.0) * 0.5);
+              col = mix(col, bandCol * dayL, horBand * (0.34 + uFogGlow * 0.42) * (1.0 - uCloudDark * 0.55));
+            }
             if (uStarInt > 0.01 && h > 0.08) {
               vec3 cell = floor(d * 180.0);
               float s = hash31(cell);
@@ -1444,15 +1467,26 @@
               float litDiff = clamp((rawC - nSun) * 2.6 + 0.48, 0.0, 1.0);
 
               float thresh = 1.0 - uCloudCov;
-              float cMask = smoothstep(thresh - 0.12, thresh + 0.22, rawC);
-              // Crisp wispy feathered cloud edges + smooth horizon atmospheric blend
-              float horFade = smoothstep(0.01, 0.18, h);
-              cMask *= horFade * (1.0 - uStarInt * 0.58);
+              // Localized Tornado Supercell: thickens & darkens ONLY the sky patch directly above the tornado funnel!
+              float tornSpot = 0.0;
+              if (uTornOn > 0.01) {
+                float tDot = max(dot(d, normalize(uTornDir)), 0.0);
+                tornSpot = smoothstep(0.76, 0.96, tDot) * uTornOn;
+                thresh -= tornSpot * 0.34;
+              }
+              float cMask = smoothstep(thresh - 0.10, thresh + 0.15, rawC);
+              // Keep clouds vividly visible right down near the horizon even from elevated camera angles!
+              float horFade = smoothstep(0.004, 0.055, h);
+              cMask *= horFade * (1.0 - uStarInt * 0.50);
 
               float dayLum = clamp(dot(uHorizon, vec3(0.3, 0.5, 0.2)) * 1.42, 0.07, 1.05);
-              // High-contrast photographic cloud palette: crisp bright cream-white sunlit rims vs deep slate-blue cloud bellies!
-              vec3 litCol = mix(mix(vec3(0.98, 0.99, 1.0), uSunCol, 0.28), vec3(0.46, 0.52, 0.60), uCloudDark) * dayLum;
-              vec3 shdCol = mix(vec3(0.24, 0.31, 0.42), vec3(0.09, 0.13, 0.19), uCloudDark) * dayLum;
+              float effDark = clamp(uCloudDark + tornSpot * 0.85, 0.0, 1.0);
+              // Time-of-day aware cloud tint: absorbs Dawn rose-gold & Red Fuji crimson-amber even during Fog/Storm!
+              vec3 todTint = mix(vec3(0.98, 0.99, 1.0), uHorizon * 1.15, 0.45);
+              vec3 litCol = mix(mix(todTint, uSunCol, 0.32), mix(vec3(0.42, 0.49, 0.58), uHorizon * 0.85, 0.35), effDark) * dayLum;
+              vec3 shdCol = mix(mix(vec3(0.24, 0.31, 0.42), uZenith * 0.65, 0.35), vec3(0.08, 0.13, 0.17), effDark) * dayLum;
+              // Subtle eerie tornado supercell green-slate tint strictly inside the localized supercell patch
+              shdCol = mix(shdCol, vec3(0.07, 0.15, 0.16) * dayLum, tornSpot * 0.65);
               // Thin-edge silver lining near sun
               litCol += uSunCol * pow(sunDot, 10.0) * (1.0 - uCloudDark * 0.65) * 0.42;
               float shade = clamp(litDiff * 0.68 + smoothstep(0.35, 0.80, nFine) * 0.32 - cMask * 0.22, 0.0, 1.0);
@@ -2752,8 +2786,8 @@
         // Photorealistic striated snow ridges & exposed basalt ribs on Mt. Fuji summit!
         const rib = smoothstep(0.2, 0.85, fineGully * 0.5 + 0.5) * (1 - smoothstep(10.5, 13.8, y));
         cSpring.set('#f8fafc').lerp(new THREE.Color('#5c4b44'), rib * 0.45);
-        if (y > 10.6) cSummer.set('#e2e8f0').lerp(new THREE.Color('#6a4336'), 0.45 + rib * 0.35);
-        else cSummer.set('#6a4336').lerp(new THREE.Color('#47332c'), 0.5);
+        // Authentic snow-free Summer Mt. Fuji (deep reddish-brown volcanic basalt & scree — NO summer snowcap!)
+        cSummer.set('#5a372c').lerp(new THREE.Color('#3b2721'), 0.35 + rib * 0.55);
         cAutumn.set('#ffffff').lerp(new THREE.Color('#6e5548'), rib * 0.4);
         cWinter.set('#ffffff').lerp(new THREE.Color('#cbd5e1'), rib * 0.18);
       } else if (z < -58 && x < 12.0 && y > 5.0) { // High Northern Alps snow only (Mt. Takao at x=35.6 stays snow-free except Winter!)
@@ -2892,15 +2926,74 @@
       metalness: 0.03,
       envMapIntensity: 0.45
     });
+    const droughtUniforms = { uDrought: { value: 0 } };
     terrainMat.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-         float snowLum = smoothstep(0.68, 0.92, vColor.r * 0.3 + vColor.g * 0.5 + vColor.b * 0.2);
-         float urbanGray = smoothstep(0.08, 0.01, abs(vColor.r - vColor.b)) * smoothstep(0.35, 0.60, vColor.r);
-         roughnessFactor = mix(roughnessFactor, 0.44, snowLum * 0.72);
-         roughnessFactor = mix(roughnessFactor, 0.62, urbanGray * 0.55);`
-      );
+      shader.uniforms.uDrought = droughtUniforms.uDrought;
+      shader.vertexShader = 'varying vec3 vTerrWPos;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvTerrWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
+      shader.fragmentShader = `uniform float uDrought;\nvarying vec3 vTerrWPos;\n
+        vec2 dHash2(vec2 p) {
+          p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+          return fract(sin(p) * 43758.5453);
+        }
+        float voronoiCrack(vec2 x) {
+          vec2 n = floor(x), f = fract(x);
+          float md = 8.0, md2 = 8.0;
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec2 g = vec2(float(i), float(j));
+              vec2 o = dHash2(n + g);
+              vec2 r = g + o - f;
+              float d = dot(r, r);
+              if (d < md) { md2 = md; md = d; }
+              else if (d < md2) { md2 = d; }
+            }
+          }
+          return sqrt(md2) - sqrt(md);
+        }\n` +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           if (uDrought > 0.001) {
+             float fujiR = length(vTerrWPos.xz - vec2(${FUJI_X.toFixed(2)}, ${FUJI_Z.toFixed(2)}));
+             float fujiMask = smoothstep(20.5, 14.5, fujiR) * smoothstep(1.6, 3.8, vTerrWPos.y);
+             float alpsMask = smoothstep(-54.0, -60.0, vTerrWPos.z) * smoothstep(3.5, 5.5, vTerrWPos.y);
+             float isVeg = smoothstep(0.015, 0.12, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.88);
+             float isLowBed = smoothstep(0.35, -0.45, vTerrWPos.y);
+             float vLum = diffuseColor.r * 0.3 + diffuseColor.g * 0.5 + diffuseColor.b * 0.2;
+             float isWinterGround = smoothstep(0.45, 0.72, vLum) * (1.0 - fujiMask) * (1.0 - alpsMask);
+
+             // 1) Mt. Fuji under Extreme Drought (ALL 4 seasons): 100% snow-free scorched dark volcanic basalt & reddish scree (NO mudflat cracks on cone!)
+             float fujiRib = 0.5 + 0.5 * sin(atan(vTerrWPos.z - ${FUJI_Z.toFixed(2)}, vTerrWPos.x - ${FUJI_X.toFixed(2)}) * 26.0 + vTerrWPos.y * 0.8);
+             vec3 fujiDryCol = mix(vec3(0.34, 0.22, 0.14), vec3(0.16, 0.10, 0.09), smoothstep(2.2, 11.5, vTerrWPos.y) * 0.75 + fujiRib * 0.25);
+             diffuseColor.rgb = mix(diffuseColor.rgb, fujiDryCol, fujiMask * uDrought);
+
+             // 2) Northern Alps high peaks: melt snow to bare dry granite rock
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.30, 0.23), alpsMask * uDrought * 0.92);
+
+             // 3) Parched ochre soil & exposed dry mudflats/lakebeds (excludes Mt. Fuji volcanic cone!)
+             float dryMask = clamp(max(max(isVeg, isLowBed), isWinterGround * 0.85), 0.0, 1.0) * (1.0 - fujiMask) * (1.0 - alpsMask);
+             float sandVar = fract(sin(dot(floor(vTerrWPos.xz * 0.45), vec2(12.9898, 78.233))) * 43758.5453);
+             vec3 drySoil = mix(vec3(0.64, 0.46, 0.26), vec3(0.48, 0.32, 0.17), sandVar * 0.65 + isLowBed * 0.35);
+             diffuseColor.rgb = mix(diffuseColor.rgb, drySoil, dryMask * uDrought * 0.92);
+
+             // 4) Giant cracked-earth Voronoi fissures across countryside, dry lakebeds & retreated shores!
+             float c1 = voronoiCrack(vTerrWPos.xz * 0.36);
+             float c2 = voronoiCrack(vTerrWPos.xz * 0.95 + vec2(4.2, -3.1));
+             float crackLine = smoothstep(0.085, 0.015, c1) * 0.85 + smoothstep(0.065, 0.012, c2) * 0.45;
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.08, 0.03), clamp(crackLine, 0.0, 1.0) * dryMask * uDrought * 0.90);
+           }`
+        ).replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           float snowLum = smoothstep(0.68, 0.92, vColor.r * 0.3 + vColor.g * 0.5 + vColor.b * 0.2) * (1.0 - uDrought);
+           float urbanGray = smoothstep(0.08, 0.01, abs(vColor.r - vColor.b)) * smoothstep(0.35, 0.60, vColor.r);
+           roughnessFactor = mix(roughnessFactor, 0.44, snowLum * 0.72);
+           roughnessFactor = mix(roughnessFactor, 0.62, urbanGray * 0.55);`
+        );
     };
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.castShadow = true;
@@ -3565,9 +3658,11 @@
     waterMat.onBeforeCompile = (shader) => {
       shader.uniforms.uWindTime = windUniforms.uTime;
       shader.uniforms.uWindAmp = windUniforms.uWind;
+      shader.uniforms.uTornadoPos = windUniforms.uTornadoPos;
+      shader.uniforms.uTornadoActive = windUniforms.uTornadoActive;
       shader.uniforms.uQuakeTime = quakeUniforms.uQuakeTime;
       shader.uniforms.uQuakeAmp = quakeUniforms.uQuakeAmp;
-      shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform float uQuakeTime;\nuniform float uQuakeAmp;\n' +
+      shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform vec2 uTornadoPos;\nuniform float uTornadoActive;\nuniform float uQuakeTime;\nuniform float uQuakeAmp;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -3576,6 +3671,13 @@
             float w2 = sin(transformed.z * 0.52 - uWindTime * 3.6 + transformed.x * 0.22) * 0.22;
             float w3 = cos((transformed.x - transformed.z) * 0.85 + uWindTime * 6.2) * 0.12;
             transformed.y += (w1 + w2 + w3) * uWindAmp;
+          }
+          if (uTornadoActive > 0.001) {
+            // Localized violent waterspout churn ONLY right around the tornado funnel (distant water stays calm!)
+            float td = length(transformed.xz - uTornadoPos);
+            float tAtten = exp(-td * 0.11) * uTornadoActive;
+            float tSwirl = sin(td * 1.4 - uWindTime * 11.0) * 0.58 + cos(transformed.x * 1.8 + uWindTime * 14.0) * 0.28;
+            transformed.y += tSwirl * tAtten;
           }
           if (uQuakeAmp > 0.001) {
             float qd = length(transformed.xz - vec2(116.0, 4.0));
@@ -3610,6 +3712,7 @@
       surf.position.y = WATER_Y;
       surf.receiveShadow = true;
       root.add(surf);
+      window.__oceanWaterMesh = surf;
     })();
 
     // 2.0 Organic Naruto-Style Turbulent Tidal Whirlpools (最多 3 個、大小差距達 3 倍、每次隨機深海位置、不規則破碎泡沫外型!)
@@ -3621,47 +3724,47 @@
       const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
       const cx = sz * (0.47 + rnd() * 0.06), cy = sz * (0.47 + rnd() * 0.06);
 
-      // 1. Irregular churning turquoise-emerald tidal halo (signature Naruto whirlpool teal!)
-      for (let k = 0; k < 5; k++) {
-        const ox = cx + (rnd() - 0.5) * 26, oy = cy + (rnd() - 0.5) * 26;
-        const rad = sz * (0.30 + rnd() * 0.16);
+      // 1. Subtle deep-emerald subsurface tidal tint (NO opaque neon-cyan disc — lets real 3D ocean waves show right through!)
+      for (let k = 0; k < 3; k++) {
+        const ox = cx + (rnd() - 0.5) * 20, oy = cy + (rnd() - 0.5) * 20;
+        const rad = sz * (0.28 + rnd() * 0.14);
         const g = ctx.createRadialGradient(ox, oy, 4, ox, oy, rad);
-        g.addColorStop(0, 'rgba(13, 148, 136, 0.24)');
-        g.addColorStop(0.55, 'rgba(45, 212, 191, 0.20)');
-        g.addColorStop(1, 'rgba(45, 212, 191, 0)');
+        g.addColorStop(0, 'rgba(6, 78, 99, 0.14)');
+        g.addColorStop(0.55, 'rgba(14, 116, 134, 0.07)');
+        g.addColorStop(1, 'rgba(14, 116, 134, 0)');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, sz, sz);
       }
-      // 2. Deep indigo off-center vortex eye
-      const eye = ctx.createRadialGradient(cx, cy, 2, cx, cy, sz * 0.28);
-      eye.addColorStop(0, 'rgba(6, 36, 68, 0.62)');
-      eye.addColorStop(0.45, 'rgba(12, 74, 110, 0.28)');
-      eye.addColorStop(1, 'rgba(12, 74, 110, 0)');
+      // 2. Deep abyssal sunken vortex eye
+      const eye = ctx.createRadialGradient(cx, cy, 2, cx, cy, sz * 0.22);
+      eye.addColorStop(0, 'rgba(2, 16, 34, 0.72)');
+      eye.addColorStop(0.50, 'rgba(5, 38, 66, 0.30)');
+      eye.addColorStop(1, 'rgba(5, 38, 66, 0)');
       ctx.fillStyle = eye;
       ctx.fillRect(0, 0, sz, sz);
 
-      // 3. Asymmetric broken turbulent foam ribbons (non-uniform length, wobble & thickness!)
-      const ribbonCount = 14 + Math.floor(rnd() * 6);
+      // 3. Delicate lacy white sea-foam spiral ribbons (like real Naruto Whirlpools — crisp foam streaks on transparent water!)
+      const ribbonCount = 16 + Math.floor(rnd() * 6);
       for (let i = 0; i < ribbonCount; i++) {
         const startA = rnd() * Math.PI * 2;
-        const startR = 8 + rnd() * (sz * 0.24);
-        const spanA = 0.65 + rnd() * 1.85;
-        const rGrow = 16 + rnd() * 44;
-        const steps = 28;
+        const startR = 6 + rnd() * (sz * 0.22);
+        const spanA = 0.85 + rnd() * 2.1;
+        const rGrow = 18 + rnd() * 48;
+        const steps = 32;
         ctx.beginPath();
         for (let st = 0; st <= steps; st++) {
           const f = st / steps;
-          const wobble = Math.sin(f * Math.PI * (3 + rnd() * 3) + i) * (2.5 + f * 5.5);
+          const wobble = Math.sin(f * Math.PI * (3 + rnd() * 3) + i) * (2.0 + f * 4.5);
           const ang = startA + f * spanA;
           const r = startR + f * rGrow + wobble;
-          const px = cx + Math.cos(ang) * r * (1.0 + Math.sin(ang * 2 + seed) * 0.12);
-          const py = cy + Math.sin(ang) * r * (1.0 - Math.cos(ang * 2 - seed) * 0.10);
+          const px = cx + Math.cos(ang) * r * (1.0 + Math.sin(ang * 2 + seed) * 0.10);
+          const py = cy + Math.sin(ang) * r * (1.0 - Math.cos(ang * 2 - seed) * 0.08);
           if (st === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
-        const alpha = (0.24 + rnd() * 0.42) * (1.0 - startR / (sz * 0.5));
-        ctx.strokeStyle = i % 3 === 0 ? `rgba(240, 253, 255, ${alpha.toFixed(2)})` : `rgba(186, 245, 250, ${(alpha * 0.85).toFixed(2)})`;
-        ctx.lineWidth = 1.6 + rnd() * 4.8;
+        const alpha = (0.20 + rnd() * 0.36) * Math.max(0, 1.0 - startR / (sz * 0.44));
+        ctx.strokeStyle = i % 2 === 0 ? `rgba(248, 253, 255, ${alpha.toFixed(2)})` : `rgba(215, 240, 248, ${(alpha * 0.72).toFixed(2)})`;
+        ctx.lineWidth = 1.0 + rnd() * 3.0;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
@@ -3708,12 +3811,12 @@
       const dir = Math.random() < 0.5 ? 1 : -1;
       const texA = createOrganicWhirlpoolTexture(i * 17 + Math.random() * 100);
       const texB = createOrganicWhirlpoolTexture(i * 31 + 55 + Math.random() * 100);
-      const matA = new THREE.MeshBasicMaterial({
-        map: texA, transparent: true, opacity: 0.82, depthWrite: false,
+      const matA = new THREE.MeshStandardMaterial({
+        map: texA, roughness: 0.36, metalness: 0.04, transparent: true, opacity: 0.88, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
       });
-      const matB = new THREE.MeshBasicMaterial({
-        map: texB, transparent: true, opacity: 0.62, depthWrite: false,
+      const matB = new THREE.MeshStandardMaterial({
+        map: texB, roughness: 0.32, metalness: 0.04, transparent: true, opacity: 0.68, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
       });
       const wpGroup = new THREE.Group();
@@ -3728,7 +3831,7 @@
       inner.rotation.x = -Math.PI / 2; inner.position.y = 0.008;
       wpGroup.add(outer, inner);
       root.add(wpGroup);
-      oceanWhirlpools.push({ outer, inner, speed: (0.38 + Math.random() * 0.45) * dir, phase: Math.random() * 6.28 });
+      oceanWhirlpools.push({ group: wpGroup, outer, inner, speed: (0.38 + Math.random() * 0.45) * dir, phase: Math.random() * 6.28 });
     }
 
     function buildWaterSidePane(axis, fixedCoord, start, end, steps, flip) {
@@ -7818,8 +7921,9 @@
       side: THREE.DoubleSide
     });
     sumidaWaterMat.onBeforeCompile = (shader) => {
-      shader.vertexShader = 'attribute float aEstuaryFade;\nvarying float vEstuaryFade;\n' +
-        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEstuaryFade = aEstuaryFade;');
+      shader.uniforms.uDrought = droughtUniforms.uDrought;
+      shader.vertexShader = 'uniform float uDrought;\nattribute float aEstuaryFade;\nvarying float vEstuaryFade;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEstuaryFade = aEstuaryFade;\ntransformed.y -= uDrought * 0.46;');
       shader.fragmentShader = 'varying float vEstuaryFade;\n' +
         shader.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor.a *= vEstuaryFade;\n#include <dithering_fragment>');
     };
@@ -12901,7 +13005,7 @@
 
     // Global Blizzard Snow Blanket uniform (drives Zao Snow Monsters on trees + thick snow on Mt. Fuji, terrain, buildings & landmarks!)
     const blizzardUniforms = { uBlizzard: { value: 0 } };
-    let quakeCycle = 0, quakeShakeP = 0, quakeShakeS = 0;
+    let quakeCycle = 0, quakeShakeP = 0, quakeShakeS = 0, weatherFogDensity = 0.00038;
     let quakeMaterialsPatched = false;
     function ensureQuakeBuildingMaterials() {
       if (quakeMaterialsPatched) return;
@@ -13153,6 +13257,27 @@
       }
       iceAgeGroup.add(ship);
     });
+
+    // "Extreme Drought" Distant Parched Mountain Wildfire Smoke Plumes (遠處乾旱山林野火與升騰濃煙!)
+    const droughtFireGroup = new THREE.Group();
+    droughtFireGroup.visible = false;
+    root.add(droughtFireGroup);
+    const wildfirePuffs = [];
+    const wfSmokeMat = new THREE.MeshBasicMaterial({ color: '#475569', transparent: true, opacity: 0.48, depthWrite: false });
+    const wfEmberMat = new THREE.MeshBasicMaterial({ color: '#ff5500' });
+    const wfSmokeGeo = new THREE.DodecahedronGeometry(1.0, 1);
+    const wfSites = [[-42, -32], [-6, 12], [22, -26]]; // Aokigahara flank, Hakone slope, Tanzawa ridge
+    wfSites.forEach(([fx, fz], si) => {
+      const fy = Math.max(WATER_Y + 0.5, getTerrainHeight(fx, fz));
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), wfEmberMat);
+      glow.position.set(fx, fy + 0.35, fz);
+      droughtFireGroup.add(glow);
+      for (let p = 0; p < 7; p++) {
+        const puff = new THREE.Mesh(wfSmokeGeo, wfSmokeMat);
+        droughtFireGroup.add(puff);
+        wildfirePuffs.push({ mesh: puff, bx: fx, by: fy + 0.5, bz: fz, phase: (p / 7) + si * 0.31 });
+      }
+    });
     let blizzardMaterialsPatched = false;
     function ensureBlizzardSnowMaterials() {
       if (blizzardMaterialsPatched) return;
@@ -13282,12 +13407,28 @@
         shader.uniforms.uTornadoPos = windUniforms.uTornadoPos;
         shader.uniforms.uTornadoActive = windUniforms.uTornadoActive;
         shader.uniforms.uBlizzard = blizzardUniforms.uBlizzard;
+        shader.uniforms.uDrought = droughtUniforms.uDrought;
         shader.uniforms.uQuakeTime = quakeUniforms.uQuakeTime;
         shader.uniforms.uQuakeAmp = quakeUniforms.uQuakeAmp;
-        shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform vec2 uTornadoPos;\nuniform float uTornadoActive;\nuniform float uBlizzard;\nuniform float uQuakeTime;\nuniform float uQuakeAmp;\n' +
+        shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform vec2 uTornadoPos;\nuniform float uTornadoActive;\nuniform float uBlizzard;\nuniform float uDrought;\nuniform float uQuakeTime;\nuniform float uQuakeAmp;\n' +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
+            if (uDrought > 0.001) {
+              #ifdef USE_INSTANCING
+                vec3 dTreePos = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+              #else
+                vec3 dTreePos = vec3(modelMatrix[3][0], modelMatrix[3][1], modelMatrix[3][2]);
+              #endif
+              // 50% of all trees completely shed their foliage, leaving bare dead trunks/branches!
+              float deadHash = fract(sin(dot(dTreePos.xz, vec2(12.9898, 78.233))) * 43758.5453);
+              if (deadHash < 0.50) {
+                transformed *= max(0.0, 1.0 - uDrought * 1.25);
+              } else {
+                transformed *= (1.0 - uDrought * 0.38);
+                transformed.y -= uDrought * 0.10;
+              }
+            }
             if (uBlizzard > 0.001) {
               // Zao Snow Monster (藏王樹冰): puff & crust crown outward into sculpted icy-snow monoliths!
               float lump = 0.78 + 0.28 * sin(transformed.y * 8.5 + transformed.x * 6.0);
@@ -13328,10 +13469,13 @@
               }
             }`
           );
-        shader.fragmentShader = 'uniform float uBlizzard;\n' +
+        shader.fragmentShader = 'uniform float uBlizzard;\nuniform float uDrought;\n' +
           shader.fragmentShader.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
+            if (uDrought > 0.001) {
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.21, 0.09), uDrought * 0.90);
+            }
             if (uBlizzard > 0.001) {
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), uBlizzard * 0.94);
             }`
@@ -13473,7 +13617,7 @@
     camRainGeo.setAttribute('aTail', new THREE.BufferAttribute(camRainTail, 1));
     camRainGeo.setAttribute('aSpd', new THREE.BufferAttribute(camRainSpd, 1));
     const camRainMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uWind: windUniforms.uWind },
+      uniforms: { uTime: { value: 0 }, uWind: windUniforms.uWind, uOpacity: { value: 0.36 } },
       vertexShader: `
         attribute float aTail;
         attribute float aSpd;
@@ -13490,7 +13634,8 @@
         }
       `,
       fragmentShader: `
-        void main() { gl_FragColor = vec4(0.78, 0.88, 0.98, 0.34); }
+        uniform float uOpacity;
+        void main() { gl_FragColor = vec4(0.80, 0.89, 0.98, uOpacity); }
       `,
       transparent: true,
       depthWrite: false
@@ -13634,16 +13779,20 @@
     const SPLASH_POOL = 220;
     const splashRingGeo = new THREE.RingGeometry(0.16, 0.32, 12);
     splashRingGeo.rotateX(-Math.PI / 2);
-    const splashRingMat = new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+    const splashRingMat = new THREE.MeshBasicMaterial({ color: '#f0f9ff', transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide });
     const waterSplashRings = new THREE.InstancedMesh(splashRingGeo, splashRingMat, SPLASH_POOL);
     waterSplashRings.visible = false;
+    waterSplashRings.frustumCulled = false;
+    waterSplashRings.renderOrder = 6;
     root.add(waterSplashRings);
 
-    const splashCrownGeo = new THREE.CylinderGeometry(0.28, 0.07, 0.52, 7, 1, true);
-    splashCrownGeo.translate(0, 0.26, 0);
-    const splashCrownMat = new THREE.MeshBasicMaterial({ color: '#f0f9ff', transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide });
+    const splashCrownGeo = new THREE.CylinderGeometry(0.32, 0.08, 0.65, 7, 1, true);
+    splashCrownGeo.translate(0, 0.32, 0);
+    const splashCrownMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide });
     const waterSplashCrowns = new THREE.InstancedMesh(splashCrownGeo, splashCrownMat, SPLASH_POOL);
     waterSplashCrowns.visible = false;
+    waterSplashCrowns.frustumCulled = false;
+    waterSplashCrowns.renderOrder = 6;
     root.add(waterSplashCrowns);
 
     const splashPool = Array.from({ length: SPLASH_POOL }, () => ({ x: 0, z: 0, age: 99, maxAge: 0.42, size: 1.0 }));
@@ -16723,6 +16872,33 @@
           quakeRingGroup.visible = false;
         }
         const hasIceAge = activeWeathers.has('iceage');
+        const hasDrought = activeWeathers.has('drought') && !hasIceAge;
+        droughtUniforms.uDrought.value += ((hasDrought ? 1.0 : 0.0) - droughtUniforms.uDrought.value) * Math.min(1, rawDt * 1.15);
+        const droughtAmp = droughtUniforms.uDrought.value;
+        // Lower ocean, lakes & river water levels during Extreme Drought (retreating coastlines + dried Fuji Five Lakes & Ashinoko!)
+        if (window.__oceanWaterMesh) {
+          window.__oceanWaterMesh.position.y = WATER_Y - droughtAmp * 0.62;
+        }
+        if (typeof waterReflectPlane !== 'undefined') {
+          waterReflectPlane.position.y = WATER_Y + 0.028 - droughtAmp * 0.62;
+        }
+        if (typeof sumidaGroup !== 'undefined') {
+          sumidaGroup.position.y = -droughtAmp * 0.42;
+        }
+        if (typeof wildGrassMat !== 'undefined') {
+          if (droughtAmp > 0.01) wildGrassMat.color.set('#2e8b32').lerp(new THREE.Color('#8c6d32'), droughtAmp);
+          else wildGrassMat.color.set('#2e8b32');
+        }
+        droughtFireGroup.visible = droughtAmp > 0.25;
+        if (droughtFireGroup.visible) {
+          for (let wi = 0; wi < wildfirePuffs.length; wi++) {
+            const wp = wildfirePuffs[wi];
+            const f = (t * 0.18 + wp.phase) % 1.0;
+            wp.mesh.position.set(wp.bx - f * (5.5 + windUniforms.uWind.value * 9.0), wp.by + f * 13.5, wp.bz + Math.sin(t + wp.phase * 6.28) * 0.9);
+            const sc = (0.65 + f * 2.8) * droughtAmp;
+            wp.mesh.scale.set(sc, sc * 0.85, sc);
+          }
+        }
         const hasBlizzard = activeWeathers.has('blizzard') || hasIceAge;
         if (hasBlizzard) ensureBlizzardSnowMaterials();
         const targetBliz = hasIceAge ? 1.35 : (activeWeathers.has('blizzard') ? 1.0 : 0.0);
@@ -16760,9 +16936,16 @@
           waterMat.clearcoat = (currentQuality === 'ultra') ? 1.0 : 0.96;
           waterMat.opacity = baseWaterOp;
           if (typeof sumidaWaterMat !== 'undefined') {
-            sumidaWaterMat.color.set('#1b6fa8');
-            sumidaWaterMat.roughness = 0.09;
-            sumidaWaterMat.opacity = 0.90;
+            if (droughtAmp > 0.01) {
+              // Dry up Sumida, Arakawa & Tama rivers into shallow muddy trickles!
+              sumidaWaterMat.color.set('#1b6fa8').lerp(new THREE.Color('#6b5a42'), droughtAmp);
+              sumidaWaterMat.roughness = 0.09 + droughtAmp * 0.65;
+              sumidaWaterMat.opacity = 0.90 * (1.0 - droughtAmp * 0.72);
+            } else {
+              sumidaWaterMat.color.set('#1b6fa8');
+              sumidaWaterMat.roughness = 0.09;
+              sumidaWaterMat.opacity = 0.90;
+            }
           }
         }
         blizzardPoints.visible = hasBlizzard;
@@ -16791,30 +16974,88 @@
           sumidaWaterMat.normalScale.set(rSc, rSc);
         }
         oceanWhirlpools.forEach((wp) => {
-          wp.outer.rotation.z += dt * wp.speed;
-          wp.inner.rotation.z += dt * wp.speed * 1.45;
+          const spinMul = (1.0 + wAmp * 0.55) * (1.0 - iceAmp * 0.98);
+          wp.outer.rotation.z += dt * wp.speed * spinMul;
+          wp.inner.rotation.z += dt * wp.speed * 1.45 * spinMul;
           const pulse = 1 + Math.sin(t * 1.3 + wp.phase) * 0.04;
           wp.outer.scale.setScalar(pulse);
+          // Ride smoothly on top of 3D strong-wind swells & drought water-level drop so waves NEVER clip through whirlpools!
+          const wx = wp.group.position.x, wz = wp.group.position.z;
+          const waveY = wAmp > 0.001
+            ? (Math.sin(wx * 0.38 + t * 4.4 + wz * 0.14) * 0.34 + Math.sin(wz * 0.52 - t * 3.6 + wx * 0.22) * 0.22 + 0.28) * wAmp
+            : 0;
+          wp.group.position.y = WATER_Y - droughtAmp * 0.62 + waveY + 0.04;
+          wp.group.visible = (iceAmp < 0.65);
         });
-        // Update photorealistic fBm Sky-Dome Clouds & Rain-Mist Aerial Perspective (High & Ultra)
+        // Update photorealistic fBm Sky-Dome Clouds, Harbor Fog, Light Drizzle & Rain-Mist Aerial Perspective!
         const useSkyClouds = (currentQuality === 'high' || currentQuality === 'ultra');
+        const hasFogEvt = activeWeathers.has('fog');
+        const hasDrizzleEvt = activeWeathers.has('drizzle');
+        const hasStormEvt = activeWeathers.has('storm');
         skyUniforms.uCloudOn.value = useSkyClouds ? 1.0 : 0.0;
-        // Hide old 3D cartoon cloud puffs in High/Ultra so the photorealistic volumetric sky-dome clouds shine cleanly!
+        // Hide white clouds ONLY during pure Extreme Drought (萬里無雲!); keep 3D clouds & storm clouds visible across ALL qualities alongside the Sky-Dome fBm cloud layer!
+        const pureDrought = hasDrought && !hasFogEvt && !hasDrizzleEvt && !hasStormEvt && !activeWeathers.has('hail') && !activeWeathers.has('blizzard');
         if (typeof skyClouds !== 'undefined') {
-          for (let ci = 0; ci < skyClouds.length; ci++) skyClouds[ci].group.visible = !useSkyClouds && motionFlags.clouds;
+          for (let ci = 0; ci < skyClouds.length; ci++) skyClouds[ci].group.visible = !pureDrought && motionFlags.clouds;
         }
+        if (typeof stormOvercastGroup !== 'undefined') {
+          stormOvercastGroup.visible = hasStormEvt || activeWeathers.has('hail');
+        }
+        skyUniforms.uDroughtSun.value = pureDrought ? droughtAmp : 0.0;
         if (useSkyClouds) {
-          const isStormySky = activeWeathers.has('storm') || activeWeathers.has('hail') || activeWeathers.has('blizzard') || activeWeathers.has('iceage');
+          const isHeavyOvercast = hasStormEvt || activeWeathers.has('hail') || activeWeathers.has('blizzard') || activeWeathers.has('iceage');
           skyUniforms.uCloudTime.value += dt * (1.0 + wAmp * 3.2);
-          const tgtCov = isStormySky ? 0.86 : 0.46;
-          const tgtDark = (activeWeathers.has('storm') || activeWeathers.has('hail')) ? 0.92 : (activeWeathers.has('blizzard') || activeWeathers.has('iceage') ? 0.55 : 0.0);
+          const tgtCov = isHeavyOvercast ? 0.92 : (hasDrizzleEvt ? 0.82 : (hasFogEvt ? 0.68 : (pureDrought ? -0.25 : 0.56)));
+          const tgtDark = (hasStormEvt || activeWeathers.has('hail')) ? 0.90 : (hasDrizzleEvt ? 0.44 : (activeWeathers.has('blizzard') || activeWeathers.has('iceage') ? 0.55 : (hasFogEvt ? 0.18 : 0.0)));
           skyUniforms.uCloudCov.value += (tgtCov - skyUniforms.uCloudCov.value) * Math.min(1, rawDt * 1.8);
           skyUniforms.uCloudDark.value += (tgtDark - skyUniforms.uCloudDark.value) * Math.min(1, rawDt * 1.8);
-          // Atmospheric rain-mist aerial perspective (softens distant Mt. Fuji & ridges into layered misty silhouettes!)
-          if (scene.fog && scene.fog.isFogExp2) {
-            const tgtFogD = activeWeathers.has('storm') ? 0.0038 : (activeWeathers.has('blizzard') || activeWeathers.has('iceage') ? 0.0034 : 0.00145);
-            scene.fog.density += (tgtFogD - scene.fog.density) * Math.min(1, rawDt * 2.0);
+          skyUniforms.uFogGlow.value += ((hasFogEvt ? 1.0 : 0.0) - skyUniforms.uFogGlow.value) * Math.min(1, rawDt * 1.8);
+          // Localized Tornado Supercell direction in SkyDome (ONLY darkens sky directly above tornado!)
+          skyUniforms.uTornOn.value = windUniforms.uTornadoActive.value;
+          if (hasTorn) {
+            skyUniforms.uTornDir.value.set(
+              tornadoGroup.position.x - camera.position.x,
+              26.0 - camera.position.y,
+              tornadoGroup.position.z - camera.position.z
+            ).normalize();
           }
+        }
+        // Atmospheric Fog Density & Time-of-Day Aware Weather Color Temperature (uses persistent weatherFogDensity so updateLighting() never resets it!)
+        if (scene.fog && scene.fog.isFogExp2) {
+          const tgtFogD = hasFogEvt ? 0.0095 : (hasStormEvt ? 0.0048 : (hasDrizzleEvt ? 0.0034 : (activeWeathers.has('blizzard') || activeWeathers.has('iceage') ? 0.0042 : 0.00038)));
+          weatherFogDensity += (tgtFogD - weatherFogDensity) * Math.min(1, rawDt * 2.2);
+          scene.fog.density = Math.max(scene.fog.density, weatherFogDensity);
+        }
+        if (droughtAmp > 0.01 && !activeWeathers.has('eclipse') && !hasIceAge) {
+          // Blazing overhead scorching sunshine bathing all buildings & parched earth (萬里無雲烈日當頭!)
+          const isDaytime = Math.max(0, 1.0 - (timeWeights.night + timeWeights.midnight) * 1.2);
+          if (pureDrought && isDaytime > 0.1) {
+            skyUniforms.uZenith.value.lerp(new THREE.Color('#1a65c7'), droughtAmp * isDaytime * 0.55);
+            skyUniforms.uHorizon.value.lerp(new THREE.Color('#e8f1fa'), droughtAmp * isDaytime * 0.45);
+            scene.fog.color.lerp(new THREE.Color('#e6eef5'), droughtAmp * isDaytime * 0.35);
+            if (scene.fog && scene.fog.isFogExp2) scene.fog.density = Math.min(scene.fog.density, 0.00028);
+          }
+          sunLight.intensity *= (1.0 + droughtAmp * isDaytime * 0.68);
+          hemiLight.intensity *= (1.0 + droughtAmp * isDaytime * 0.22);
+        }
+        if (hasFogEvt && !activeWeathers.has('eclipse') && !hasIceAge) {
+          // Time-of-day aware harbor mist: warm rose-gold at Dawn, glowing peach-amber at Sunset, pearlescent blue-white at Noon, deep indigo at Night!
+          const todFogBase = new THREE.Color('#c6d3de')
+            .lerp(new THREE.Color('#d8a69e'), timeWeights.dawn * 0.72)
+            .lerp(new THREE.Color('#d98b6c'), timeWeights.sunset * 0.78)
+            .lerp(new THREE.Color('#1a263a'), Math.min(1, timeWeights.night + timeWeights.midnight) * 0.88);
+          scene.fog.color.lerp(todFogBase, 0.78);
+          skyUniforms.uHorizon.value.lerp(todFogBase, 0.52);
+          sunLight.intensity *= 0.58;
+          hemiLight.intensity *= 1.15;
+        } else if ((hasDrizzleEvt || hasStormEvt) && !activeWeathers.has('eclipse') && !hasIceAge) {
+          // Time-of-day aware rain/storm slate: stormy purple-crimson at Sunset, misty rose-grey at Dawn, cool harbor slate at Noon, dark navy at Night!
+          const todRainBase = new THREE.Color(hasStormEvt ? '#64798d' : '#8ea3b5')
+            .lerp(new THREE.Color('#8c6b78'), timeWeights.dawn * 0.65)
+            .lerp(new THREE.Color('#7a4b5c'), timeWeights.sunset * 0.72)
+            .lerp(new THREE.Color('#0f1928'), Math.min(1, timeWeights.night + timeWeights.midnight) * 0.88);
+          scene.fog.color.lerp(todRainBase, hasStormEvt ? 0.72 : 0.55);
+          sunLight.intensity *= hasStormEvt ? 0.42 : 0.65;
         }
         if (motionFlags.clouds) {
           skyClouds.forEach((cl) => {
@@ -16836,19 +17077,30 @@
           const targetStormMood = wCount >= 3 ? 1.0 : (wCount === 2 ? 0.78 : (wCount === 1 ? 0.52 : 0.0));
           stormMood += (targetStormMood - stormMood) * Math.min(1, rawDt * 2.4);
 
-          // A. Thunderstorm & Heavy Rain (GPU Vertex Shader) & Lightning
+          // A. Thunderstorm, Heavy Rain & Gentle Drizzle (GPU Vertex Shader) + Lightning
           if (typeof camRainLines !== 'undefined') {
-            camRainLines.visible = activeWeathers.has('storm') && (currentQuality === 'high' || currentQuality === 'ultra');
-            if (camRainLines.visible) camRainMat.uniforms.uTime.value = t;
+            const wantCamRain = (activeWeathers.has('storm') || activeWeathers.has('drizzle')) && (currentQuality === 'high' || currentQuality === 'ultra' || activeWeathers.has('drizzle'));
+            camRainLines.visible = wantCamRain;
+            if (wantCamRain) {
+              camRainMat.uniforms.uTime.value = t * (activeWeathers.has('storm') ? 1.0 : 0.68);
+              camRainMat.uniforms.uOpacity.value = activeWeathers.has('storm') ? 0.40 : 0.24;
+            }
+          }
+          if (activeWeathers.has('drizzle') && !activeWeathers.has('storm')) {
+            // Gentle drizzle water ripples on ocean & rivers
+            const rx = X_MIN - 4 + Math.random() * (W + 8);
+            const rz = Z_MIN + 2 + Math.random() * (D - 4);
+            if (getTerrainHeight(rx, rz) <= WATER_Y + 0.06) spawnWaterSplash(rx, rz, 0.48);
           }
           if (activeWeathers.has('storm')) {
             rainShaderMat.uniforms.uTime.value = t;
-            // Lightweight water splash spawner (3 impacts/frame on ocean & rivers — zero 1400-particle CPU loop!)
-            for (let spk = 0; spk < 3; spk++) {
-              const rx = X_MIN - 4 + Math.random() * (W + 8);
-              const rz = Z_MIN + 2 + Math.random() * (D - 4);
+            // Lightweight water splash spawner (10 impacts/frame across ocean & rivers — clearly visible rain splashes!)
+            for (let spk = 0; spk < 10; spk++) {
+              const nearCam = spk < 5 && typeof orbit !== 'undefined';
+              const rx = nearCam ? (orbit.target.x + (Math.random() - 0.5) * 70) : (X_MIN - 4 + Math.random() * (W + 8));
+              const rz = nearCam ? (orbit.target.z + (Math.random() - 0.5) * 70) : (Z_MIN + 2 + Math.random() * (D - 4));
               if (getTerrainHeight(rx, rz) <= WATER_Y + 0.06) {
-                spawnWaterSplash(rx, rz, 0.72);
+                spawnWaterSplash(rx, rz, 1.05);
               }
             }
             lightningTimer -= dt;
@@ -17062,8 +17314,8 @@
             }
             hailInst.instanceMatrix.needsUpdate = true;
           }
-          // Update pooled water impact splashes & ripple rings for Storm Rain, Hail & Earthquake Epicenter Boiling!
-          const showSplashes = activeWeathers.has('storm') || activeWeathers.has('hail') || activeWeathers.has('quake');
+          // Update pooled water impact splashes & ripple rings for Storm Rain, Gentle Drizzle, Hail & Earthquake Epicenter Boiling!
+          const showSplashes = activeWeathers.has('storm') || activeWeathers.has('drizzle') || activeWeathers.has('hail') || activeWeathers.has('quake');
           waterSplashRings.visible = showSplashes;
           waterSplashCrowns.visible = showSplashes;
           if (showSplashes) {
@@ -17072,18 +17324,19 @@
               if (s.age < s.maxAge) {
                 s.age += dt;
                 const p = Math.min(1, s.age / s.maxAge);
-                // Expanding surface ripple ring
-                const rSc = s.size * (0.45 + p * 2.1);
-                splashDummy.position.set(s.x, WATER_Y + 0.05, s.z);
+                const spBaseY = WATER_Y - droughtAmp * 0.62 + (wAmp > 0.001 ? 0.24 * wAmp : 0);
+                // Expanding surface ripple ring (clears Ultra planar reflection plane!)
+                const rSc = s.size * (0.55 + p * 2.4);
+                splashDummy.position.set(s.x, spBaseY + 0.08, s.z);
                 splashDummy.rotation.set(0, 0, 0);
                 splashDummy.scale.set(rSc, 1, rSc);
                 splashDummy.updateMatrix();
                 waterSplashRings.setMatrixAt(i, splashDummy.matrix);
                 // Rising & collapsing 3D splash crown plume
                 const arc = Math.sin(p * Math.PI);
-                const cW = s.size * (0.45 + p * 0.95);
-                const cH = s.size * arc * 1.45;
-                splashDummy.position.set(s.x, WATER_Y + 0.02, s.z);
+                const cW = s.size * (0.52 + p * 1.15);
+                const cH = s.size * arc * 1.65;
+                splashDummy.position.set(s.x, spBaseY + 0.05, s.z);
                 splashDummy.scale.set(cW, Math.max(0.001, cH), cW);
                 splashDummy.updateMatrix();
                 waterSplashCrowns.setMatrixAt(i, splashDummy.matrix);
